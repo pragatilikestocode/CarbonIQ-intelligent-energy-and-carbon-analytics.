@@ -263,7 +263,7 @@ export const CarbonIntelligenceModule: React.FC = () => {
             <LineChart data={forecastData}>
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
               <XAxis dataKey="date" tick={{ fill: '#94a3b8', fontSize: 9 }} />
-              <YAxis tick={{ fill: '#94a3b8', fontSize: 9 }} width={40}
+              <YAxis domain={['dataMin - 20', 'dataMax + 20']} tick={{ fill: '#94a3b8', fontSize: 9 }} width={40}
                 label={{ value: 'gCO₂/kWh', fill: '#64748b', fontSize: 10, angle: -90, position: 'insideLeft' }} />
               <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8, fontSize: 11 }}
                 formatter={(v: number, n: string) => [v != null ? v.toFixed(1) : '—', n]} />

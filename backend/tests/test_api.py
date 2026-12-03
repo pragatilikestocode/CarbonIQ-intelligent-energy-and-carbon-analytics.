@@ -307,3 +307,16 @@ def test_overview_model_performance(client):
     assert a["total_anomalous_workloads"] == 21929
     assert len(a["by_type"]) == 4
     assert "cannot be computed" in a["ground_truth_note"]
+
+
+def test_executive_summary_endpoint(client):
+    """Ensure /api/summary used by ExecutiveSummaryReport.tsx returns all real sections."""
+    r = client.get("/api/summary")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["workloads"]["unique_jobs"] == 74849
+    assert body["workloads"]["device_instances"] == 96893
+    assert len(body["energy"]["by_partition"]) == 3
+    assert body["anomalies"]["total"] == 21929
+    assert len(body["carbon_models"]) >= 1
+    assert body["national_trend"]["total_months"] >= 70

@@ -107,6 +107,11 @@ def create_app() -> FastAPI:
     application.include_router(sas.router)
     application.include_router(system.router)
 
+    # --- Top-level Executive Summary endpoint (consumed by ExecutiveSummaryReport.tsx) ---
+    @application.get("/api/summary", tags=["overview"])
+    def executive_summary():
+        return overview.build_executive_summary()
+
     # --- Health convenience alias (preserves backward compatibility) ---
     @application.get("/api/health", tags=["health"])
     def health():

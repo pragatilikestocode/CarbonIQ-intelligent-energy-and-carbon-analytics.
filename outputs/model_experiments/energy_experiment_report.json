@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-03T14:33:46.199096+00:00",
+  "generated_at": "2026-12-03T15:01:14.838024+00:00",
   "round": 3,
   "model_version": "v3.0-2026-12",
   "baseline_sas_exported": {
@@ -96,5 +96,5 @@
     "r2_gain": 0.007687
   },
   "mape_note": "Raw MAPE across all 14,633 test rows is undefined because 752 test rows have target_energy = 0 J and 2978 rows are < 1,000 J. Guarded MAPE on workloads >= 1,000 J is 652.81%.",
-  "runtime_seconds": 217.2
+  "runtime_seconds": 682.9
 }

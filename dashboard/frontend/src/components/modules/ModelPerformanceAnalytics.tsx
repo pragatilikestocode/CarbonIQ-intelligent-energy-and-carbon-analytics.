@@ -121,6 +121,39 @@ export const ModelPerformanceAnalytics: React.FC<{
     return null;
   }, [cp, split]);
 
+  // Graph 1 helpers: exclude actual_j <= 0 from log-log scale so D3 log ticks never hit log(0)
+  const energyScatterRaw = activeEnergySplit?.scatter ?? [];
+  const energyScatterPos = useMemo(
+    () => energyScatterRaw.filter((p) => p.actual_j > 0 && p.predicted_j > 0),
+    [energyScatterRaw]
+  );
+  const energyZeroExcluded = energyScatterRaw.length - energyScatterPos.length;
+  const energyLogRange = useMemo(() => {
+    if (energyScatterPos.length === 0) return { min: 10, max: 1e6 };
+    let mn = Infinity;
+    let mx = 0;
+    for (const p of energyScatterPos) {
+      mn = Math.min(mn, p.actual_j, p.predicted_j);
+      mx = Math.max(mx, p.actual_j, p.predicted_j);
+    }
+    return {
+      min: Math.pow(10, Math.floor(Math.log10(Math.max(1, mn)))),
+      max: Math.pow(10, Math.ceil(Math.log10(Math.max(10, mx)))),
+    };
+  }, [energyScatterPos]);
+
+  const carbonScatterRaw = activeCarbonSplit?.scatter ?? [];
+  const carbonDiagRange = useMemo(() => {
+    if (carbonScatterRaw.length === 0) return { min: 500, max: 700 };
+    let mn = Infinity;
+    let mx = -Infinity;
+    for (const p of carbonScatterRaw) {
+      mn = Math.min(mn, p.actual, p.predicted);
+      mx = Math.max(mx, p.actual, p.predicted);
+    }
+    return { min: Math.floor(mn - 5), max: Math.ceil(mx + 5) };
+  }, [carbonScatterRaw]);
+
   // Graph 2: Residual histogram formatted with zero-error anchor
   const residualData = useMemo(() => {
     if (domain === 'energy') {
@@ -508,24 +541,26 @@ export const ModelPerformanceAnalytics: React.FC<{
                 </div>
                 <p className="text-[10px] text-slate-500 font-mono mb-3">
                   {domain === 'energy'
-                    ? '500-point deterministic sample on log-log axes. Green dashed line = y = x (perfect prediction).'
-                    : 'All points in selected chronological split. Green dashed line = y = x (perfect prediction).'}
+                    ? `${energyScatterPos.length}-point positive sample on log-log axes${energyZeroExcluded > 0 ? ` (${energyZeroExcluded} zero-J points omitted)` : ''}. Green dashed line = y = x.`
+                    : `${carbonScatterRaw.length} monthly points in selected chronological split. Green dashed line = y = x.`}
                 </p>
                 {domain === 'energy' ? (
-                  (activeEnergySplit?.scatter?.length ?? 0) > 0 ? (
+                  energyScatterPos.length > 0 ? (
                     <ResponsiveContainer width="100%" height={240}>
                       <ScatterChart margin={{ top: 5, right: 10, bottom: 18, left: 8 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                         <XAxis
                           type="number" dataKey="actual_j" name="Actual"
-                          scale="log" domain={['auto', 'auto']}
+                          scale="log" domain={[energyLogRange.min, energyLogRange.max]} allowDataOverflow
                           tick={{ fill: '#64748b', fontSize: 9 }}
+                          tickFormatter={(v) => Number(v) >= 1000 ? `${(Number(v) / 1000).toFixed(0)}k` : String(v)}
                           label={{ value: 'Actual Energy (J, log scale)', fill: '#64748b', fontSize: 9, position: 'insideBottom', offset: -10 }}
                         />
                         <YAxis
                           type="number" dataKey="predicted_j" name="Predicted"
-                          scale="log" domain={['auto', 'auto']}
+                          scale="log" domain={[energyLogRange.min, energyLogRange.max]} allowDataOverflow
                           tick={{ fill: '#64748b', fontSize: 9 }} width={48}
+                          tickFormatter={(v) => Number(v) >= 1000 ? `${(Number(v) / 1000).toFixed(0)}k` : String(v)}
                           label={{ value: 'Predicted (J, log)', fill: '#64748b', fontSize: 9, angle: -90, position: 'insideLeft' }}
                         />
                         <ZAxis range={[9, 9]} />
@@ -533,32 +568,46 @@ export const ModelPerformanceAnalytics: React.FC<{
                           contentStyle={TIP}
                           formatter={(v: number, n: string) => [Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 }) + ' J', n]}
                         />
-                        <ReferenceLine segment={[{ x: 1, y: 1 }, { x: 5e6, y: 5e6 }]} stroke="#10b981" strokeDasharray="4 4" />
-                        <Scatter data={activeEnergySplit!.scatter} fill="#22d3ee" fillOpacity={0.38} />
+                        <ReferenceLine
+                          segment={[
+                            { x: energyLogRange.min, y: energyLogRange.min },
+                            { x: energyLogRange.max, y: energyLogRange.max },
+                          ]}
+                          stroke="#10b981"
+                          strokeDasharray="4 4"
+                        />
+                        <Scatter data={energyScatterPos} fill="#22d3ee" fillOpacity={0.38} />
                       </ScatterChart>
                     </ResponsiveContainer>
                   ) : <div className="h-48 flex items-center justify-center text-xs font-mono text-slate-600">No scatter data</div>
                 ) : (
-                  (activeCarbonSplit?.scatter?.length ?? 0) > 0 ? (
+                  carbonScatterRaw.length > 0 ? (
                     <ResponsiveContainer width="100%" height={240}>
                       <ScatterChart margin={{ top: 5, right: 10, bottom: 18, left: 8 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                         <XAxis
                           type="number" dataKey="actual" name="Actual"
-                          domain={['dataMin - 10', 'dataMax + 10']}
+                          domain={[carbonDiagRange.min, carbonDiagRange.max]}
                           tick={{ fill: '#64748b', fontSize: 9 }}
                           label={{ value: 'Actual CO₂ Intensity (gCO₂/kWh)', fill: '#64748b', fontSize: 9, position: 'insideBottom', offset: -10 }}
                         />
                         <YAxis
                           type="number" dataKey="predicted" name="Predicted"
-                          domain={['dataMin - 10', 'dataMax + 10']}
+                          domain={[carbonDiagRange.min, carbonDiagRange.max]}
                           tick={{ fill: '#64748b', fontSize: 9 }} width={46}
                           label={{ value: 'Predicted (gCO₂/kWh)', fill: '#64748b', fontSize: 9, angle: -90, position: 'insideLeft' }}
                         />
                         <ZAxis range={[25, 25]} />
                         <Tooltip contentStyle={TIP} formatter={(v: number, n: string) => [Number(v).toFixed(2) + ' gCO₂/kWh', n]} />
-                        <ReferenceLine segment={[{ x: 500, y: 500 }, { x: 700, y: 700 }]} stroke="#10b981" strokeDasharray="4 4" />
-                        <Scatter data={activeCarbonSplit!.scatter} fill="#10b981" fillOpacity={0.75} />
+                        <ReferenceLine
+                          segment={[
+                            { x: carbonDiagRange.min, y: carbonDiagRange.min },
+                            { x: carbonDiagRange.max, y: carbonDiagRange.max },
+                          ]}
+                          stroke="#10b981"
+                          strokeDasharray="4 4"
+                        />
+                        <Scatter data={carbonScatterRaw} fill="#10b981" fillOpacity={0.75} />
                       </ScatterChart>
                     </ResponsiveContainer>
                   ) : <div className="h-48 flex items-center justify-center text-xs font-mono text-slate-600">No scatter data</div>

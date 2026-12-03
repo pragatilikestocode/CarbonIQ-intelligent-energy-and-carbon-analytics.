@@ -63,6 +63,8 @@ export const EnergyIntelligenceModule: React.FC = () => {
 
   const testRow = modelPerf?.rows.find(r => r.Data_Split === 'TEST');
   const valRow = modelPerf?.rows.find(r => r.Data_Split === 'VALIDATION');
+  const positiveScatter = (evaluation?.scatter ?? []).filter(p => p.actual_j > 0 && p.predicted_j > 0);
+  const zeroExcluded = (evaluation?.scatter?.length ?? 0) - positiveScatter.length;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -214,21 +216,23 @@ export const EnergyIntelligenceModule: React.FC = () => {
                   Actual vs Predicted Energy (Joules)
                 </h3>
                 <p className="text-[10px] text-slate-500 font-mono mb-2">
-                  Test-set predictions. Points on the diagonal are perfect. Log-log scale due to the 4-order-of-magnitude range.
+                  Test-set predictions ({positiveScatter.length} positive points{zeroExcluded > 0 ? `, ${zeroExcluded} zero-J omitted` : ''}). Points on the diagonal are perfect.
                 </p>
                 <ResponsiveContainer width="100%" height={260}>
                   <ScatterChart margin={{ top: 5, right: 10, bottom: 5, left: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis
                       type="number" dataKey="actual_j" name="Actual"
-                      scale="log" domain={['auto', 'auto']}
+                      scale="log" domain={[10, 10000000]} allowDataOverflow
                       tick={{ fill: '#94a3b8', fontSize: 9 }}
+                      tickFormatter={(v) => Number(v) >= 1000 ? `${(Number(v) / 1000).toFixed(0)}k` : String(v)}
                       label={{ value: 'Actual energy (J, log)', fill: '#64748b', fontSize: 10, position: 'insideBottom', offset: -2 }}
                     />
                     <YAxis
                       type="number" dataKey="predicted_j" name="Predicted"
-                      scale="log" domain={['auto', 'auto']}
+                      scale="log" domain={[10, 10000000]} allowDataOverflow
                       tick={{ fill: '#94a3b8', fontSize: 9 }} width={48}
+                      tickFormatter={(v) => Number(v) >= 1000 ? `${(Number(v) / 1000).toFixed(0)}k` : String(v)}
                       label={{ value: 'Predicted (J, log)', fill: '#64748b', fontSize: 10, angle: -90, position: 'insideLeft' }}
                     />
                     <ZAxis range={[8, 8]} />
@@ -236,8 +240,8 @@ export const EnergyIntelligenceModule: React.FC = () => {
                       contentStyle={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8, fontSize: 11 }}
                       formatter={(v: number, n: string) => [v != null ? Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 }) + ' J' : '—', n]}
                     />
-                    <ReferenceLine segment={[{ x: 1, y: 1 }, { x: 10000000, y: 10000000 }]} stroke="#10b981" strokeDasharray="4 4" />
-                    <Scatter data={evaluation.scatter} fill="#00f5ff" fillOpacity={0.35} />
+                    <ReferenceLine segment={[{ x: 10, y: 10 }, { x: 10000000, y: 10000000 }]} stroke="#10b981" strokeDasharray="4 4" />
+                    <Scatter data={positiveScatter} fill="#00f5ff" fillOpacity={0.35} />
                   </ScatterChart>
                 </ResponsiveContainer>
               </div>

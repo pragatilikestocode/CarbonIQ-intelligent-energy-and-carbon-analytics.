@@ -220,6 +220,115 @@ def get_overview():
     }
 
 
+def build_executive_summary() -> dict:
+    """Aggregate all module CSV outputs into the unified /api/summary response."""
+    try:
+        exec_df = read_csv_required(OUTPUTS_DIR / "carboniq_executive_summary.csv")
+        perf_df = read_csv_required(M1_OUTPUTS / "rf_model_performance.csv")
+        opt_df = read_csv_required(M2_OUTPUTS / "carbon_optimization_summary.csv")
+        em_df = read_csv_required(M2_OUTPUTS / "gpu_emissions_summary.csv")
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": "Required summary dataset not available", "file": str(exc)},
+        )
+
+    exec_row = exec_df.iloc[0]
+    opt_row = opt_df.iloc[0]
+    em_row = em_df.iloc[0]
+    carbon_intensity = read_carbon_intensity_reference()
+    df_workloads = _data.df_workloads
+
+    test_row = perf_df[perf_df["Data_Split"] == "TEST"].iloc[0] if "TEST" in perf_df["Data_Split"].values else None
+    val_row = perf_df[perf_df["Data_Split"] == "VALIDATION"].iloc[0] if "VALIDATION" in perf_df["Data_Split"].values else None
+
+    part_summary = []
+    if df_workloads is not None and not df_workloads.empty:
+        grp = df_workloads.groupby("partition").agg(
+            count=("id_job", "count"),
+            total_actual_kwh=("actual_energy_kwh", "sum"),
+        ).reset_index()
+        part_summary = to_records(grp)
+
+    anom_summary: dict = {"total": 0, "pct": 0.0, "by_type": []}
+    if df_workloads is not None and not df_workloads.empty and "is_anomaly" in df_workloads.columns:
+        anom_df = df_workloads[df_workloads["is_anomaly"] == 1]
+        by_type = (
+            anom_df.groupby(["anomaly_type", "anomaly_severity"])
+            .size()
+            .reset_index(name="count")
+            .sort_values("count", ascending=False)
+        )
+        anom_summary = {
+            "total": int(len(anom_df)),
+            "pct": round(len(anom_df) / len(df_workloads) * 100, 2) if len(df_workloads) else 0.0,
+            "by_type": to_records(by_type),
+        }
+
+    carbon_models = []
+    mc_train = M2_OUTPUTS / "model_training_comparison.csv"
+    if mc_train.exists():
+        carbon_models = to_records(pd.read_csv(mc_train))
+
+    nat_trend: dict = {}
+    nat_path = _data.DATA_DIR / "national_carbon_features.csv"
+    if nat_path.exists():
+        df_nat = pd.read_csv(nat_path)
+        df_nat = df_nat[df_nat["variable"] == "CO2 intensity"].sort_values("date")
+        if not df_nat.empty:
+            nat_trend = {
+                "first_date": str(df_nat.iloc[0]["date"]),
+                "first_value": float(df_nat.iloc[0]["value"]),
+                "last_date": str(df_nat.iloc[-1]["date"]),
+                "last_value": float(df_nat.iloc[-1]["value"]),
+                "total_months": int(len(df_nat)),
+                "unit": "gCO2/kWh",
+            }
+
+    base_em = float(opt_row.get("emissions_kg", 0))
+    saved_em = float(opt_row.get("emissions_saved_kg", 0))
+    pct_saved = round(saved_em / base_em * 100, 2) if base_em > 0 else 0.0
+
+    return {
+        "generated_at": pd.Timestamp.now(tz="UTC").isoformat(),
+        "workloads": {
+            "unique_jobs": int(exec_row["total_unique_workloads"]),
+            "device_instances": int(exec_row["total_gpu_device_instances"]),
+        },
+        "energy": {
+            "actual_kwh": float(exec_row["total_actual_energy_kwh"]),
+            "predicted_kwh": float(exec_row.get("total_predicted_energy_kwh", 0)),
+            "avg_predicted_j": float(exec_row.get("avg_predicted_energy_joules", 0)),
+            "rf_test_mae_j": float(test_row["MAE"]) if test_row is not None else None,
+            "rf_test_rmse_j": float(test_row["RMSE"]) if test_row is not None else None,
+            "rf_test_r2": float(test_row["R_Squared"]) if test_row is not None else None,
+            "rf_val_r2": float(val_row["R_Squared"]) if val_row is not None else None,
+            "rf_test_obs": int(test_row["Observations"]) if test_row is not None else None,
+            "by_partition": part_summary,
+        },
+        "emissions": {
+            "total_actual_kg": float(em_row.get("Total_Emissions_kg", 0)),
+            "total_actual_tonnes": float(em_row.get("Total_Emissions_Tonnes", 0)),
+            "avg_per_job_kg": float(em_row.get("Average_Emissions_kg", 0)),
+            "carbon_intensity_g_kwh": carbon_intensity,
+            "source": "India national grid average. Ember/IEA data via Member 3 Module 2.",
+        },
+        "optimization": {
+            "baseline_energy_kwh": float(opt_row.get("energy_kwh", 0)),
+            "scenario_energy_kwh": float(opt_row.get("optimized_energy_kwh", 0)),
+            "energy_saved_kwh": float(opt_row.get("energy_saved_kwh", 0)),
+            "baseline_emissions_kg": base_em,
+            "scenario_emissions_kg": float(opt_row.get("optimized_emissions_kg", 0)),
+            "emissions_saved_kg": saved_em,
+            "pct_saved": pct_saved,
+            "label": "ILLUSTRATIVE — 10% algorithmic efficiency improvement on recorded energy. Not a measured saving.",
+        },
+        "anomalies": anom_summary,
+        "carbon_models": carbon_models,
+        "national_trend": nat_trend,
+    }
+
+
 @router.get("/model-performance")
 def get_overview_model_performance():
     """
