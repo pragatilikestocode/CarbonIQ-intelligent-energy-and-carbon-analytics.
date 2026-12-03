@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Navbar } from './components/common/Navbar';
 import { CommandCenter } from './components/modules/CommandCenter';
 import { OverviewDashboard } from './components/modules/OverviewDashboard';
@@ -8,14 +8,36 @@ import { CarbonIntelligenceModule } from './components/modules/CarbonIntelligenc
 import { OptimizationModule } from './components/modules/OptimizationModule';
 import { SasViyaStudio } from './components/modules/SasViyaStudio';
 import { ExecutiveSummaryReport } from './components/modules/ExecutiveSummaryReport';
+import { SystemHealthModule } from './components/modules/SystemHealthModule';
 import { Layers, Zap, Leaf, ShieldCheck } from 'lucide-react';
 
+const VALID_TABS = ['overview', 'energy', 'anomalies', 'carbon', 'optimization', 'twin', 'sas', 'report', 'system'] as const;
+
+/** Read the tab from the URL hash (#/overview), defaulting to Overview. */
+function tabFromHash(): string {
+  const h = window.location.hash.replace(/^#\/?/, '').split('?')[0];
+  return (VALID_TABS as readonly string[]).includes(h) ? h : 'overview';
+}
+
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<string>('overview');
+  const [activeTab, setActiveTab] = useState<string>(tabFromHash);
+
+  // Keep state in sync with browser navigation (back/forward, refresh, direct URL)
+  useEffect(() => {
+    const onHash = () => setActiveTab(tabFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const handleTabChange = useCallback((tab: string) => {
+    window.location.hash = `/${tab}`;
+    setActiveTab(tab);
+    window.scrollTo({ top: 0 });
+  }, []);
 
   return (
-    <div className="min-h-screen bg-carbon-bg text-slate-100 flex flex-col justify-between bg-cyber-grid bg-[size:40px_40px] selection:bg-cyber-cyan selection:text-black">
-      <Navbar activeTab={activeTab} onTabChange={setActiveTab} />
+    <div className="min-h-screen bg-carbon-bg text-slate-100 flex flex-col justify-between bg-cyber-grid bg-[size:40px_40px] selection:bg-cyan-500/20 selection:text-white">
+      <Navbar activeTab={activeTab} onTabChange={handleTabChange} />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         {activeTab === 'overview'      && <OverviewDashboard />}
@@ -26,6 +48,7 @@ export const App: React.FC = () => {
         {activeTab === 'twin'          && <CommandCenter />}
         {activeTab === 'sas'           && <SasViyaStudio />}
         {activeTab === 'report'        && <ExecutiveSummaryReport />}
+        {activeTab === 'system'        && <SystemHealthModule />}
       </main>
 
       {/* Futuristic Enterprise Footer */}

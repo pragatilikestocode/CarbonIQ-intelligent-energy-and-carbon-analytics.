@@ -1,9 +1,14 @@
 /**
  * CarbonIQ API Service
  * Typed fetch wrapper for all backend endpoints.
+ *
+ * The API base URL is environment-driven:
+ *   - Development:      VITE_API_BASE unset → same-origin `/api` via the Vite proxy.
+ *   - Production:      set VITE_API_BASE=https://api.your-domain.com
+ * No hardcoded localhost URLs.
  */
 
-export const API_BASE = 'http://localhost:8000';
+export const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
 
 export interface OverviewData {
   workloads: number;
@@ -14,6 +19,7 @@ export interface OverviewData {
   optimized_emissions_kg: number;
   emissions_saved_kg: number;
   anomaly_count: number;
+  anomaly_device_instances: number;
   anomaly_pct: number;
   carbon_intensity: number;
   model_perf: {
@@ -36,8 +42,11 @@ export interface WorkloadRow {
 export interface WorkloadListResponse { total: number; skip: number; limit: number; items: WorkloadRow[]; }
 export interface AnomalySummary {
   total_anomalies: number; total_workloads: number; anomaly_pct: number;
+  total_anomaly_device_instances: number | null;
   by_type: Array<{ type: string; count: number; severity: string; pct: number }>;
   by_severity: Array<{ severity: string; count: number; pct: number }>;
+  rules: Array<{ code: string; description: string; count: number; pct_of_anomalies: number }>;
+  ground_truth_note: string;
 }
 export interface CarbonTrendRow { date: string; value: number; yoy_pct_change: number | null; rolling_mean_3: number | null; rolling_mean_12: number | null; year: number; month: number; }
 export interface CarbonTrendResponse { rows: CarbonTrendRow[]; unit: string; source: string; }
@@ -49,6 +58,76 @@ export interface PartitionStat { partition: string; count: number; avg_predicted
 export interface JobTypeStat { job_type: string; count: number; avg_predicted_kwh: number; total_predicted_kwh: number; avg_actual_kwh: number; total_actual_kwh: number; }
 export interface ModelPerfRow { Data_Split: string; Observations: number; MAE: number; RMSE: number; R_Squared: number; }
 export interface ModelPerfResponse { rows: ModelPerfRow[]; note: string; }
+
+export interface EnergyEvaluation {
+  metrics: {
+    observations: number; mae_j: number; mse_j?: number; rmse_j: number; r2: number;
+    median_abs_error_j: number; p90_abs_error_j: number;
+  };
+  scatter: Array<{ actual_j: number; predicted_j: number }>;
+  scatter_total: number;
+  residual_histogram: Array<{ bin_start_j: number; bin_end_j: number; count: number }>;
+  error_by_energy_band: Array<{ band: string; count: number; mae_j: number; rmse_j: number; mean_pct_error: number }>;
+  experiment_comparison: Array<Record<string, unknown>>;
+  note: string;
+}
+
+export interface TwinRack {
+  rack_id: string; node_count: number;
+  avg_power_watts: number | null; max_power_watts: number | null;
+  avg_sm_util_pct: number | null;
+  total_actual_kwh: number | null; total_predicted_kwh: number | null;
+  anomaly_count: number; note: string;
+}
+export interface TwinRacksResponse { racks: TwinRack[]; temperature_available: boolean; note: string; }
+
+export interface SystemHealthResponse {
+  status: string;
+  checks: Record<string, { status: string; detail: string }>;
+  latest_refresh_utc: string | null;
+  version: string;
+}
+
+export interface CiCdWorkflowRun {
+  id?: number;
+  name?: string;
+  branch?: string;
+  event?: string;
+  status?: string;
+  conclusion?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  html_url?: string;
+}
+
+export interface CiCdResponse {
+  configured: boolean;
+  repo?: string | null;
+  actions_url?: string;
+  status: string;
+  overall_status?: string;
+  detail?: string;
+  local_workflows?: string[];
+  remote_workflows?: string[];
+  backend_workflow?: CiCdWorkflowRun | null;
+  frontend_workflow?: CiCdWorkflowRun | null;
+  latest_run?: CiCdWorkflowRun;
+  last_success?: CiCdWorkflowRun | null;
+  recent_runs?: CiCdWorkflowRun[];
+}
+
+export interface DatasetsResponse {
+  datasets: Array<{ name: string; category: string; rows: number | null; source: string }>;
+  pdf_reports: number;
+}
+
+export interface CarbonForecastResponse {
+  history: Array<{ date: string; actual: number | null; predicted: number | null; kind: string }>;
+  forecast: Array<{ date: string; actual: number; predicted: number; lower: number | null; upper: number | null; kind: string; unit?: string }>;
+  unit: string;
+  note: string;
+}
+
 export interface StateRow { state: string; state_code: string; value: number; national_intensity: number | null; state_national_difference: number | null; }
 export interface CarbonStateResponse { date: string; states: StateRow[]; unit: string; }
 export interface PdfReport {
@@ -80,23 +159,178 @@ export interface ExecutiveSummary {
   national_trend: { first_date: string; first_value: number; last_date: string; last_value: number; total_months: number; unit: string };
 }
 
+export type EvalSplitKey = 'TRAIN' | 'VALIDATION' | 'TEST';
+
+export interface EnergySplitMetrics {
+  observations: number;
+  mae_j: number;
+  mse_j: number;
+  rmse_j: number;
+  r2: number;
+  mape_ge1kj_pct?: number | null;
+  mape_excluded_lt1kj?: number;
+}
+
+export interface EnergySplitPayload {
+  metrics: EnergySplitMetrics;
+  scatter: Array<{ actual_j: number; predicted_j: number }>;
+  ordered_trend: Array<{ order: number; id_job: number; actual_j: number; predicted_j: number; residual_j: number }>;
+  residual_histogram: Array<{ bin_start_j: number; bin_end_j: number; bin_mid_j: number; count: number }>;
+}
+
+export interface CarbonSplitMetrics {
+  observations: number;
+  mae: number;
+  mse: number;
+  rmse: number;
+  r2: number;
+  mape: number;
+}
+
+export interface CarbonSplitPayload {
+  metrics: CarbonSplitMetrics | null;
+  scatter: Array<{ date: string; actual: number; predicted: number }>;
+  ordered_trend: Array<{ date: string; actual: number; predicted: number; lower: number | null; upper: number | null; residual: number }>;
+  residual_histogram: Array<{ bin_start: number; bin_end: number; bin_mid: number; count: number }>;
+}
+
+export interface FeatureImportanceRow {
+  feature: string;
+  mdi_importance: number;
+  perm_importance_rmse_j?: number;
+  perm_std_rmse_j?: number;
+  perm_importance_rmse?: number;
+  perm_std_rmse?: number;
+  model: string;
+  importance_method: string;
+}
+
+export interface ModelPerformanceOverview {
+  energy: {
+    current_model: {
+      model: string;
+      version?: string;
+      config?: string;
+      test_mae_j: number;
+      test_mse_j?: number;
+      test_rmse_j: number;
+      test_r2: number;
+      test_observations?: number;
+      evaluation_timestamp?: string;
+      features?: string;
+      model_file?: string;
+    };
+    train_metrics?: EnergySplitMetrics | null;
+    val_metrics?: EnergySplitMetrics | null;
+    test_metrics?: EnergySplitMetrics | null;
+    baseline_sas_exported?: { val_mae_j?: number; val_rmse_j?: number; val_r2?: number; test_mae_j?: number; test_rmse_j?: number; test_r2?: number } | null;
+    improvement_over_sas_baseline?: { mae_reduction_j: number; rmse_reduction_j: number; rmse_reduction_pct: number; r2_gain: number } | null;
+    improvement_over_round2?: { mae_reduction_j: number; rmse_reduction_j: number; r2_gain: number } | null;
+    mape_note?: string;
+    comparison: Array<Record<string, unknown> & {
+      model: string;
+      model_version?: string;
+      round?: number;
+      train_mae_j?: number | null;
+      train_rmse_j?: number | null;
+      train_r2?: number | null;
+      val_mae_j?: number | null;
+      val_rmse_j: number | null;
+      val_r2?: number | null;
+      test_mae_j: number | null;
+      test_rmse_j: number | null;
+      test_r2: number | null;
+      selected?: string;
+    }>;
+    scatter: Array<{ actual_j: number; predicted_j: number }>;
+    residual_histogram: Array<{ bin_start_j?: number; bin_end_j?: number; bin_mid_j: number; count: number }>;
+    error_by_band: Array<{ band: string; count: number; mae_j: number; rmse_j: number }>;
+    splits?: Partial<Record<EvalSplitKey, EnergySplitPayload>>;
+    feature_importance?: FeatureImportanceRow[];
+    feature_importance_method?: string;
+    x_axis_trend_note?: string;
+    note: string;
+  };
+  carbon: {
+    current_model: {
+      model: string;
+      version?: string;
+      config?: string;
+      test_rmse: number;
+      test_mae: number;
+      test_mse?: number;
+      test_r2: number;
+      test_mape: number;
+      test_observations?: number;
+      evaluation_timestamp?: string;
+      interval_q10: number;
+      interval_q90: number;
+      interval_coverage_pct: number;
+      model_file?: string;
+    };
+    train_metrics?: CarbonSplitMetrics | null;
+    val_metrics?: CarbonSplitMetrics | null;
+    test_metrics?: CarbonSplitMetrics | null;
+    v3_baseline_test?: { model: string; test_rmse: number; test_mae: number; test_r2: number } | null;
+    improvement_over_v3?: { rmse_reduction: number; mae_reduction: number; r2_gain: number } | null;
+    comparison: Array<Record<string, unknown> & {
+      model: string;
+      model_version?: string;
+      train_rmse?: number | null;
+      train_mae?: number | null;
+      train_r2?: number | null;
+      val_rmse: number | null;
+      val_mae?: number | null;
+      val_r2?: number | null;
+      cv_rmse_mean?: number | null;
+      test_rmse: number | null;
+      test_mae?: number | null;
+      test_r2: number | null;
+      test_mape?: number | null;
+      selected?: string;
+    }>;
+    forecast: Array<{
+      date: string; actual: number; predicted: number;
+      lower: number | null; upper: number | null; kind: string; split?: EvalSplitKey;
+    }>;
+    splits?: Partial<Record<EvalSplitKey, CarbonSplitPayload>>;
+    feature_importance?: FeatureImportanceRow[];
+    feature_importance_method?: string;
+    x_axis_trend_note?: string;
+    note: string;
+  };
+  anomaly: {
+    total_anomalous_workloads: number; total_workloads: number; anomaly_pct_workloads: number;
+    by_type: Array<{ anomaly_type: string; anomaly_severity: string; count: number }>;
+    by_severity: Array<{ anomaly_severity: string; count: number }>;
+    ground_truth_note: string;
+  };
+}
+
 function buildUrl(path: string, params?: Record<string, string | number | boolean | undefined | null>): string {
-  const url = new URL(API_BASE + path);
+  const url = new URL(API_BASE + path, window.location.origin);
   if (params) Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null) url.searchParams.set(k, String(v)); });
   return url.toString();
 }
 
 async function apiFetch<T>(url: string): Promise<T> {
   const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
-  if (!r.ok) { const text = await r.text(); throw new Error(`API ${r.status}: ${text.slice(0, 200)}`); }
+  if (!r.ok) {
+    const text = await r.text();
+    throw new Error(`API ${r.status}: ${text.slice(0, 200)}`);
+  }
   return r.json() as Promise<T>;
 }
 
 export const apiService = {
   health: () => apiFetch<Record<string, unknown>>(buildUrl('/api/health')),
   overview: () => apiFetch<OverviewData>(buildUrl('/api/overview')),
+  systemHealth: () => apiFetch<SystemHealthResponse>(buildUrl('/api/system/health')),
+  ciCd: () => apiFetch<CiCdResponse>(buildUrl('/api/system/ci-cd')),
+  datasets: () => apiFetch<DatasetsResponse>(buildUrl('/api/system/datasets')),
   energyWorkloads: (p?: Record<string, string | number | undefined | null>) => apiFetch<WorkloadListResponse>(buildUrl('/api/energy/workloads', p)),
   energyModelPerformance: () => apiFetch<ModelPerfResponse>(buildUrl('/api/energy/model-performance')),
+  energyEvaluation: (sample = 2000) => apiFetch<EnergyEvaluation>(buildUrl('/api/energy/model-evaluation', { sample })),
   energyDistribution: () => apiFetch<DistributionResponse>(buildUrl('/api/energy/distribution')),
   energyByPartition: () => apiFetch<PartitionStat[]>(buildUrl('/api/energy/by-partition')),
   energyByJobType: () => apiFetch<JobTypeStat[]>(buildUrl('/api/energy/by-jobtype')),
@@ -106,7 +340,16 @@ export const apiService = {
   carbonStateComparison: () => apiFetch<CarbonStateResponse>(buildUrl('/api/carbon/state-comparison')),
   carbonEmissionsSummary: () => apiFetch<EmissionsSummary>(buildUrl('/api/carbon/emissions-summary')),
   carbonOptimization: () => apiFetch<OptimizationData>(buildUrl('/api/carbon/optimization')),
-  carbonModelComparison: () => apiFetch<{ training: Record<string, unknown>[]; validation: Record<string, unknown>[]; note: string }>(buildUrl('/api/carbon/model-comparison')),
+  carbonModelComparison: () => apiFetch<{ training: Record<string, unknown>[]; validation: Record<string, unknown>[]; experiments: Record<string, unknown>[]; note: string }>(buildUrl('/api/carbon/model-comparison')),
+  carbonForecast: () => apiFetch<CarbonForecastResponse>(buildUrl('/api/carbon/forecast')),
+  twinRacks: () => apiFetch<TwinRacksResponse>(buildUrl('/api/twin/racks')),
   reports: () => apiFetch<ReportsResponse>(buildUrl('/api/reports')),
   summary: () => apiFetch<ExecutiveSummary>(buildUrl('/api/summary')),
+  overviewModelPerformance: () => apiFetch<ModelPerformanceOverview>(buildUrl('/api/overview/model-performance')),
 };
+
+/** Absolute URL for direct links (e.g. PDF download) — resolves relative API paths. */
+export function absoluteApiUrl(path: string): string {
+  if (/^https?:\/\//.test(path)) return path;
+  return API_BASE + path;
+}

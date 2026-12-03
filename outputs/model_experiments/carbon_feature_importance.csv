@@ -1,0 +1,7 @@
+feature,mdi_importance,perm_importance_rmse,perm_std_rmse,model,importance_method
+lag_1,0.353539,19.1213,4.6306,Ridge compact seasonal (α=5.0),"Standardized Ridge |Coefficient| Share & Validation Permutation Importance (RMSE drop, gCO₂/kWh)"
+month_cos,0.343292,14.4116,3.1967,Ridge compact seasonal (α=5.0),"Standardized Ridge |Coefficient| Share & Validation Permutation Importance (RMSE drop, gCO₂/kWh)"
+month_sin,0.108432,4.2094,1.4629,Ridge compact seasonal (α=5.0),"Standardized Ridge |Coefficient| Share & Validation Permutation Importance (RMSE drop, gCO₂/kWh)"
+month_sin2,0.094946,2.4561,1.6165,Ridge compact seasonal (α=5.0),"Standardized Ridge |Coefficient| Share & Validation Permutation Importance (RMSE drop, gCO₂/kWh)"
+lag_12,0.070862,1.8937,0.8949,Ridge compact seasonal (α=5.0),"Standardized Ridge |Coefficient| Share & Validation Permutation Importance (RMSE drop, gCO₂/kWh)"
+month_cos2,0.028929,-0.1251,0.2966,Ridge compact seasonal (α=5.0),"Standardized Ridge |Coefficient| Share & Validation Permutation Importance (RMSE drop, gCO₂/kWh)"

@@ -4,33 +4,44 @@
 
 @layer base {
   body {
-    background-color: #05070f;
-    color: #f1f5f9;
-    font-family: 'Inter', system-ui, sans-serif;
+    background-color: #060910;
+    color: #e2e8f0;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
     overflow-x: hidden;
   }
+
+  /* Numeric displays stay aligned across cards and tables */
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+
+  /* Technical display face for headings/labels */
+  h1, h2, h3, h4 { letter-spacing: -0.01em; }
 }
 
-/* Custom Cyber / Glassmorphic utilities */
+/* ---------------------------------------------------------------
+   CarbonIQ industrial design system
+   Graphite/navy surfaces, restrained cyan telemetry accents,
+   green = sustainability, amber = warnings, red = critical.
+   No neon glow, no glassmorphism blur in data surfaces.
+   --------------------------------------------------------------- */
+
 .glass-panel {
-  background: rgba(13, 19, 38, 0.7);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(56, 189, 248, 0.15);
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+  background: #0d1326;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
 }
 
 .glass-panel-glow {
-  background: rgba(13, 19, 38, 0.85);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(0, 245, 255, 0.3);
-  box-shadow: 0 0 25px -5px rgba(0, 245, 255, 0.25), 0 8px 32px 0 rgba(0, 0, 0, 0.4);
+  background: #0d1326;
+  border: 1px solid #27385c;
+  border-radius: 8px;
+  box-shadow: 0 12px 40px -12px rgba(0, 0, 0, 0.6);
 }
 
+/* Subtle circuit-board corner accents (used sparingly) */
 .cyber-border {
   position: relative;
-  border: 1px solid rgba(56, 189, 248, 0.2);
+  border: 1px solid #1e293b;
+  border-radius: 8px;
 }
 
 .cyber-border::before {
@@ -38,10 +49,11 @@
   position: absolute;
   top: -1px;
   left: -1px;
-  width: 8px;
-  height: 8px;
-  border-top: 2px solid #00f5ff;
-  border-left: 2px solid #00f5ff;
+  width: 10px;
+  height: 10px;
+  border-top: 1.5px solid rgba(34, 211, 238, 0.55);
+  border-left: 1.5px solid rgba(34, 211, 238, 0.55);
+  border-top-left-radius: 8px;
 }
 
 .cyber-border::after {
@@ -49,41 +61,27 @@
   position: absolute;
   bottom: -1px;
   right: -1px;
-  width: 8px;
-  height: 8px;
-  border-bottom: 2px solid #00f5ff;
-  border-right: 2px solid #00f5ff;
+  width: 10px;
+  height: 10px;
+  border-bottom: 1.5px solid rgba(34, 211, 238, 0.55);
+  border-right: 1.5px solid rgba(34, 211, 238, 0.55);
+  border-bottom-right-radius: 8px;
 }
 
-/* Custom Scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #060910; }
+::-webkit-scrollbar-thumb { background: #27385c; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #38507c; }
 
-::-webkit-scrollbar-track {
-  background: #05070f;
-}
+/* Retired glow-text classes kept as gentle accents (no neon bloom) */
+.glow-text-cyan { color: #22d3ee; }
+.glow-text-neon { color: #34d399; }
+.glow-text-violet { color: #a78bfa; }
 
-::-webkit-scrollbar-thumb {
-  background: rgba(56, 189, 248, 0.3);
-  border-radius: 3px;
+/* Focus visibility for keyboard navigation */
+:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+  border-radius: 4px;
 }
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 245, 255, 0.6);
-}
-
-/* Glowing text */
-.glow-text-cyan {
-  text-shadow: 0 0 12px rgba(0, 245, 255, 0.6);
-}
-
-.glow-text-neon {
-  text-shadow: 0 0 12px rgba(0, 255, 136, 0.6);
-}
-
-.glow-text-violet {
-  text-shadow: 0 0 12px rgba(139, 92, 246, 0.6);
-}
-

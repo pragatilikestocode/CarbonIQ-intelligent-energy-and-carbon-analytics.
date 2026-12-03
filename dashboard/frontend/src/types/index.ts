@@ -44,6 +44,19 @@ export interface ServerRack {
   avgTempCelsius: number;
   pueContribution: number;
   nodes: GpuNode[];
+  /** Origin of the display values: 'live' = aggregated from the real backend dataset. */
+  source?: 'live' | 'illustrative';
+  /** Real backend telemetry (when source === 'live'). */
+  telemetry?: {
+    rack_id: string;
+    avg_power_watts: number | null;
+    max_power_watts: number | null;
+    avg_sm_util_pct: number | null;
+    total_actual_kwh: number | null;
+    total_predicted_kwh: number | null;
+    anomaly_count: number;
+    node_count: number;
+  };
 }
 
 // ------------------------------------------

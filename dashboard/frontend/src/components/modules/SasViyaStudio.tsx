@@ -15,7 +15,7 @@ import {
   CheckCircle2,
   Loader2,
 } from 'lucide-react';
-import { apiService, API_BASE, PdfReport, ReportsResponse } from '../../services/apiService';
+import { apiService, absoluteApiUrl, PdfReport, ReportsResponse } from '../../services/apiService';
 
 function formatSize(kb: number): string {
   if (kb >= 1024) return (kb / 1024).toFixed(1) + ' MB';
@@ -92,7 +92,7 @@ export const SasViyaStudio: React.FC = () => {
   //   the browser → no cross-origin iframe restrictions, no X-Frame-Options block.
   // pdfUrl: absolute backend URL → used for download <a> and open-in-new-tab.
   const iframeSrc = selectedReport ? selectedReport.url : '';   // "/api/reports/file/…"
-  const pdfUrl    = selectedReport ? `${API_BASE}${selectedReport.url}` : '';
+  const pdfUrl    = selectedReport ? absoluteApiUrl(selectedReport.url) : '';
 
   // ---- Render -------------------------------------------------------------
   return (

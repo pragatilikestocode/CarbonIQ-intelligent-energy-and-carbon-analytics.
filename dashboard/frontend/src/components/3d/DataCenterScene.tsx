@@ -30,24 +30,25 @@ const Rack3D: React.FC<Rack3DProps> = ({ rack, position, isSelected, thermalMode
     }
   });
 
-  // Calculate rack color based on temperature in thermal mode
+  // Rack color: thermalMode maps to POWER DENSITY (real telemetry has no GPU
+  // temperature field — average power draw is the honest thermal proxy).
   const getRackColor = () => {
     if (!thermalMode) {
       if (isSelected) return '#00f5ff';
       if (hovered) return '#38bdf8';
       return '#0f172a';
     }
-    // Thermal Heatmap coloring
-    const t = rack.avgTempCelsius;
-    if (t > 78) return '#ef4444'; // Hot red
-    if (t > 65) return '#f59e0b'; // Warm orange
-    if (t > 50) return '#06b6d4'; // Optimal cyan
-    return '#10b981'; // Cool green
+    const p = rack.telemetry?.avg_power_watts ?? 0;
+    if (p > 400) return '#ef4444'; // High draw
+    if (p > 320) return '#f59e0b';
+    if (p > 240) return '#06b6d4';
+    return '#10b981';
   };
 
   const getLedColor = () => {
-    if (rack.avgTempCelsius > 78) return '#ef4444';
-    if (rack.avgTempCelsius > 65) return '#f59e0b';
+    const u = rack.telemetry?.avg_sm_util_pct ?? 0;
+    if (u > 85) return '#ef4444';
+    if (u > 60) return '#f59e0b';
     return '#00ff88';
   };
 
@@ -128,11 +129,13 @@ const Rack3D: React.FC<Rack3DProps> = ({ rack, position, isSelected, thermalMode
           <Text
             position={[0, -0.22, 0]}
             fontSize={0.15}
-            color={rack.avgTempCelsius > 75 ? '#f87171' : '#38bdf8'}
+            color={(rack.telemetry?.avg_sm_util_pct ?? 0) > 85 ? '#f87171' : '#38bdf8'}
             anchorX="center"
             anchorY="middle"
           >
-            {`${rack.totalPowerKw} kW | ${rack.avgTempCelsius}°C`}
+            {rack.telemetry
+              ? `${(rack.telemetry.avg_power_watts ?? 0).toFixed(0)} W avg | SM ${rack.telemetry.avg_sm_util_pct?.toFixed(0) ?? '—'}%`
+              : `${rack.totalPowerKw} kW | ${rack.avgTempCelsius}°C`}
           </Text>
         </group>
       </Float>
@@ -260,7 +263,7 @@ export const DataCenterScene: React.FC<DataCenterSceneProps> = ({
       <Canvas
         shadows
         camera={{ position: [9, 8, 11], fov: 42 }}
-        className="w-full h-full cursor-grab active:cursor-grabbing bg-radial-gradient"
+        className="w-full h-full cursor-grab active:cursor-grabbing bg-gradient-radial from-[#0a1024] to-[#05070f]"
       >
         <ambientLight intensity={0.4} />
         <directionalLight
@@ -316,12 +319,12 @@ export const DataCenterScene: React.FC<DataCenterSceneProps> = ({
           onClick={() => setThermalMode(!thermalMode)}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-medium border transition-all duration-300 shadow-md ${
             thermalMode
-              ? 'bg-rose-500/20 text-rose-300 border-rose-500/50 shadow-glow-rose'
+              ? 'bg-rose-500/20 text-rose-300 border-rose-500/50'
               : 'glass-panel text-slate-300 hover:text-white border-slate-700 hover:border-cyber-cyan/50'
           }`}
         >
           <Flame className="w-3.5 h-3.5" />
-          <span>{thermalMode ? 'Thermal Heatmap: ON' : 'Thermal Heatmap'}</span>
+          <span>{thermalMode ? 'Power Density: ON' : 'Power Density Map'}</span>
         </button>
 
         <button

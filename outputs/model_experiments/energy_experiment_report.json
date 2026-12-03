@@ -1,0 +1,100 @@
+{
+  "generated_at": "2026-12-03T14:33:46.199096+00:00",
+  "round": 3,
+  "model_version": "v3.0-2026-12",
+  "baseline_sas_exported": {
+    "val_mae_j": 84720.99,
+    "val_rmse_j": 135665.29,
+    "val_mse_j": 18405070910.78,
+    "val_r2": 0.368296,
+    "test_mae_j": 84599.87,
+    "test_rmse_j": 135612.2,
+    "test_mse_j": 18390668788.84,
+    "test_r2": 0.353348
+  },
+  "round1_winner": {
+    "model": "SAS HPFOREST replica (v1 baseline)",
+    "train_metrics": {
+      "mae_j": 54673.29,
+      "mse_j": 10760600970.16,
+      "rmse_j": 103733.32,
+      "r2": 0.620016
+    },
+    "val_mae_j": 66165.9,
+    "val_rmse_j": 123147.83,
+    "val_r2": 0.479489,
+    "test_mae_j": 67615.37,
+    "test_rmse_j": 126173.32,
+    "test_r2": 0.440232
+  },
+  "round2_selected": {
+    "model": "RF engineered v2 (n=400, d=22, mf=0.7)",
+    "val_mae_j": 65428.46,
+    "val_rmse_j": 122326.2,
+    "val_r2": 0.486412,
+    "test_mae_j": 67025.68,
+    "test_rmse_j": 125976.33,
+    "test_r2": 0.441979
+  },
+  "selected_model": {
+    "model": "RF rich v3 (n=400, d=22, mf=0.6, leaf=2)",
+    "version": "v3.0-2026-12",
+    "config": "n_estimators=400, max_depth=22, max_features=0.6, min_samples_leaf=2, features=rich_ratios",
+    "feature_tier": "rich",
+    "feature_count": 25,
+    "model_file": "outputs/model_experiments/models/gpu_energy_selected_model.joblib",
+    "model_size_mb": 49.88,
+    "test_mae_j": 66970.95,
+    "test_rmse_j": 125105.64,
+    "test_r2": 0.449666
+  },
+  "train_metrics": {
+    "observations": 67516,
+    "mae_j": 55879.9,
+    "mse_j": 10988321464.31,
+    "rmse_j": 104825.19,
+    "r2": 0.611975,
+    "mape_ge1kj_pct": 541.84,
+    "mape_excluded_lt1kj": 14069
+  },
+  "val_metrics": {
+    "observations": 14744,
+    "mae_j": 65755.05,
+    "mse_j": 14858645024.76,
+    "rmse_j": 121896.04,
+    "r2": 0.490017,
+    "mape_ge1kj_pct": 695.62,
+    "mape_excluded_lt1kj": 3063
+  },
+  "test_metrics": {
+    "observations": 14633,
+    "mae_j": 66970.95,
+    "mse_j": 15651422102.7,
+    "rmse_j": 125105.64,
+    "r2": 0.449666,
+    "mape_ge1kj_pct": 652.81,
+    "mape_excluded_lt1kj": 2978
+  },
+  "round2_test_metrics": {
+    "observations": 14633,
+    "mae_j": 66970.95,
+    "mse_j": 15651422102.7,
+    "rmse_j": 125105.64,
+    "r2": 0.449666,
+    "mape_ge1kj_pct": 652.81,
+    "mape_excluded_lt1kj": 2978
+  },
+  "improvement_over_sas_baseline": {
+    "mae_reduction_j": 17628.92,
+    "rmse_reduction_j": 10506.56,
+    "rmse_reduction_pct": 7.75,
+    "r2_gain": 0.096318
+  },
+  "improvement_over_round2": {
+    "mae_reduction_j": 54.73,
+    "rmse_reduction_j": 870.69,
+    "r2_gain": 0.007687
+  },
+  "mape_note": "Raw MAPE across all 14,633 test rows is undefined because 752 test rows have target_energy = 0 J and 2978 rows are < 1,000 J. Guarded MAPE on workloads >= 1,000 J is 652.81%.",
+  "runtime_seconds": 217.2
+}

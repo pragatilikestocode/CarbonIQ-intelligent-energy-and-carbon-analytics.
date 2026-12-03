@@ -11,6 +11,7 @@ import {
   ClipboardList,
   CheckCircle2,
   XCircle,
+  Activity,
 } from 'lucide-react';
 import { apiService } from '../../services/apiService';
 
@@ -28,6 +29,7 @@ const NAV_ITEMS = [
   { id: 'twin',         label: '3D Digital Twin',         icon: Box },
   { id: 'sas',          label: 'SAS Visual Analytics',    icon: BarChart3 },
   { id: 'report',       label: 'Executive Summary',       icon: ClipboardList },
+  { id: 'system',       label: 'System Health',           icon: Activity },
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange }) => {
@@ -47,31 +49,31 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange }) => {
   }, []);
 
   return (
-    <header className="sticky top-0 z-40 w-full glass-panel border-b border-cyber-cyan/20 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 w-full border-b border-slate-800/60 backdrop-blur-xl bg-[rgba(5,7,15,0.92)]">
       <div className="px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-        {/* Brand Logo */}
+        {/* Brand */}
         <div className="flex items-center gap-3 flex-shrink-0">
-          <div className="relative flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/20 via-blue-500/10 to-purple-500/20 border border-cyber-cyan/40 shadow-glow-cyan">
-            <Cpu className="w-5 h-5 text-cyber-cyan animate-pulse-slow" />
-            <div className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-cyber-neon shadow-glow-neon" />
+          <div className="relative flex items-center justify-center w-10 h-10 rounded-lg bg-slate-900 border border-cyan-500/30">
+            <Cpu className="w-5 h-5 text-cyan-400" />
+            <div className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400" />
           </div>
           <div className="hidden sm:block">
             <div className="flex items-center gap-2">
-              <span className="text-lg font-black tracking-wider text-white">
-                CARBON<span className="text-cyber-cyan glow-text-cyan">IQ</span>
+              <span className="text-sm font-black tracking-widest text-white">
+                CARBON<span className="text-cyan-400">IQ</span>
               </span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold bg-cyber-cyan/10 text-cyber-cyan border border-cyber-cyan/30">
-                v2.0
+              <span className="text-[10px] px-1.5 py-0.5 rounded-sm font-mono font-bold bg-slate-800 text-slate-400 border border-slate-700">
+                v4.0
               </span>
             </div>
-            <p className="text-[10px] font-mono text-slate-400 tracking-tight">
-              AI GPU Energy &amp; Carbon Intelligence
+            <p className="text-[10px] font-mono text-slate-500 tracking-wider uppercase">
+              GPU Energy &amp; Carbon Intelligence
             </p>
           </div>
         </div>
 
-        {/* Tab Links */}
-        <nav className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto py-1 scrollbar-none">
+        {/* Navigation */}
+        <nav className="flex items-center gap-0.5 overflow-x-auto py-1 flex-1" style={{ scrollbarWidth: 'none' }}>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -79,34 +81,36 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange }) => {
               <button
                 key={item.id}
                 onClick={() => onTabChange(item.id)}
-                className={`flex items-center gap-2 px-3 sm:px-3.5 py-2 rounded-xl text-xs font-medium transition-all duration-200 whitespace-nowrap ${
+                aria-current={isActive ? 'page' : undefined}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors duration-150 whitespace-nowrap border ${
                   isActive
-                    ? 'bg-cyber-cyan/15 text-white border border-cyber-cyan/50 shadow-glow-cyan font-semibold'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 border border-transparent'
+                    ? 'bg-cyan-500/10 text-cyan-300 border-cyan-500/40'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 border-transparent'
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-cyber-cyan' : 'text-slate-400'}`} />
-                <span>{item.label}</span>
+                <Icon className={`w-3 h-3 flex-shrink-0 ${isActive ? 'text-cyan-400' : ''}`} />
+                <span className="hidden sm:inline">{item.label}</span>
+                <span className="sm:hidden">{item.id === 'overview' ? '01' : item.id === 'energy' ? '02' : item.id === 'anomalies' ? '03' : item.id === 'carbon' ? '04' : item.id === 'optimization' ? '05' : item.id === 'twin' ? '06' : item.id === 'sas' ? '07' : item.id === 'report' ? '08' : '09'}</span>
               </button>
             );
           })}
         </nav>
 
-        {/* Backend Status Indicator */}
-        <div className="flex-shrink-0 hidden md:flex items-center gap-2">
+        {/* Backend Status */}
+        <div className="flex-shrink-0 hidden lg:flex items-center gap-1.5">
           {backendOnline === null ? (
-            <span className="text-[11px] font-mono text-slate-500 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-slate-500 animate-pulse" />
-              Checking…
+            <span className="text-[10px] font-mono text-slate-500 flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-slate-600 animate-pulse" />
+              Connecting
             </span>
           ) : backendOnline ? (
-            <span className="text-[11px] font-mono text-emerald-400 flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              API Connected
+            <span className="text-[10px] font-mono text-emerald-400 flex items-center gap-1">
+              <CheckCircle2 className="w-3 h-3" />
+              API Online
             </span>
           ) : (
-            <span className="text-[11px] font-mono text-red-400 flex items-center gap-1.5">
-              <XCircle className="w-3.5 h-3.5" />
+            <span className="text-[10px] font-mono text-red-400 flex items-center gap-1">
+              <XCircle className="w-3 h-3" />
               API Offline
             </span>
           )}

@@ -82,10 +82,10 @@ export const AnomalyDetectionModule: React.FC = () => {
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {[
-              { label: 'Total Anomalies', val: summary.total_anomalies.toLocaleString(), icon: AlertTriangle, accent: 'red' },
-              { label: 'Anomaly Rate', val: summary.anomaly_pct.toFixed(1) + '%', icon: AlertTriangle, accent: 'amber' },
-              { label: 'Normal Workloads', val: (summary.total_workloads - summary.total_anomalies).toLocaleString(), icon: Shield, accent: 'emerald' },
-              { label: 'Critical + High', val: criticalHighCount.toLocaleString(), icon: AlertTriangle, accent: 'red' },
+              { label: 'Anomalous Workloads', val: summary.total_anomalies.toLocaleString(), icon: AlertTriangle, accent: 'red', sub: 'unique jobs flagged' },
+              { label: 'Anomaly Rate', val: summary.anomaly_pct.toFixed(1) + '%', icon: AlertTriangle, accent: 'amber', sub: 'of all workloads' },
+              { label: 'Device Instances', val: (summary.total_anomaly_device_instances ?? 0).toLocaleString(), icon: Shield, accent: 'emerald', sub: 'GPU-level records flagged' },
+              { label: 'Critical + High', val: criticalHighCount.toLocaleString(), icon: AlertTriangle, accent: 'red', sub: 'workload severity' },
             ].map(k => {
               const Icon = k.icon;
               const colors: Record<string, string> = {
@@ -98,6 +98,7 @@ export const AnomalyDetectionModule: React.FC = () => {
                     <Icon className={`w-4 h-4 ${colors[k.accent].split(' ')[0]}`} />
                   </div>
                   <span className="text-2xl font-black text-white">{k.val}</span>
+                  <span className="text-[10px] font-mono text-slate-600">{k.sub}</span>
                 </div>
               );
             })}
@@ -148,26 +149,50 @@ export const AnomalyDetectionModule: React.FC = () => {
         </>
       )}
 
-      {/* Detection Rule Descriptions */}
+      {/* Detection Rule Descriptions — with live rule-level statistics */}
       <div className="glass-panel rounded-2xl p-5 border border-slate-800">
         <h3 className="text-sm font-bold text-white font-mono uppercase mb-4 flex items-center gap-2">
-          <Info className="w-4 h-4 text-cyan-400" /> Detection Rules Applied
+          <Info className="w-4 h-4 text-cyan-400" /> Detection Rules — Level Statistics
         </h3>
         <div className="space-y-2">
-          {RULES.map(r => (
-            <div key={r.type} className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 flex gap-3">
-              <span className={`px-2 py-0.5 rounded text-[9px] font-mono font-bold border self-start mt-0.5 whitespace-nowrap ${
-                r.sev === 'CRITICAL' ? 'bg-red-500/20 text-red-300 border-red-500/40' :
-                r.sev === 'HIGH' ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' :
-                r.sev === 'MEDIUM' ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40' :
-                'bg-slate-800 text-slate-400 border-slate-700'
-              }`}>{r.sev}</span>
-              <div>
-                <p className="text-xs font-bold text-white font-mono">{r.type}</p>
-                <p className="text-[11px] text-slate-400 mt-0.5">{r.desc}</p>
+          {(summary?.rules ?? RULES.map(r => ({
+            code: r.type, description: r.desc, count: null, pct_of_anomalies: null,
+          }))).map(r => (
+            <div key={r.code} className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 flex gap-3">
+              <div className="self-stretch flex flex-col items-center justify-between">
+                <span className={`px-2 py-0.5 rounded text-[9px] font-mono font-bold border mt-0.5 whitespace-nowrap ${
+                  r.code.includes('ZERO') ? 'bg-red-500/20 text-red-300 border-red-500/40' :
+                  r.code.includes('ZOMBIE') ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' :
+                  'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                }`}>
+                  {r.code.includes('ZERO') ? 'CRIT' : r.code.includes('ZOMBIE') ? 'HIGH' : 'MED'}
+                </span>
+                {r.count != null && (
+                  <div className="text-center mt-2">
+                    <p className="text-sm font-bold text-white tabular-nums leading-none">{r.count.toLocaleString()}</p>
+                    <p className="text-[8px] text-slate-500 font-mono uppercase mt-0.5">detected</p>
+                  </div>
+                )}
+              </div>
+              <div className="flex-1">
+                <p className="text-xs font-bold text-white font-mono">{r.code}</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">{r.description}</p>
+                {r.pct_of_anomalies != null && (
+                  <div className="mt-1.5 h-1 bg-slate-800 rounded-full overflow-hidden">
+                    <div className="h-full bg-cyan-400 rounded-full" style={{ width: `${Math.min(100, r.pct_of_anomalies)}%` }} />
+                  </div>
+                )}
+                {r.pct_of_anomalies != null && (
+                  <p className="text-[9px] text-slate-500 font-mono mt-1">{r.pct_of_anomalies}% of all anomalies</p>
+                )}
               </div>
             </div>
           ))}
+        </div>
+        <div className="mt-3 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25">
+          <p className="text-[10px] text-amber-300 font-mono leading-relaxed">
+            ⚠ Ground truth: {summary?.ground_truth_note ?? 'No labelled ground truth available — supervised classification metrics (precision, recall, F1, confusion matrix) cannot be computed for the rule-based engine.'}
+          </p>
         </div>
       </div>
 
@@ -185,6 +210,7 @@ export const AnomalyDetectionModule: React.FC = () => {
               <option value="ZERO_ENERGY_ACTIVE_POWER">ZERO_ENERGY_ACTIVE_POWER</option>
               <option value="ZOMBIE_IDLE_WORKLOAD">ZOMBIE_IDLE_WORKLOAD</option>
               <option value="PREDICTION_RESIDUAL_OUTLIER">PREDICTION_RESIDUAL_OUTLIER</option>
+              <option value="ZERO_POWER_POSITIVE_ENERGY">ZERO_POWER_POSITIVE_ENERGY</option>
             </select>
             <select value={filterSev} onChange={e => setFilterSev(e.target.value)}
               className="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-3 py-1.5 outline-none focus:border-cyber-cyan">

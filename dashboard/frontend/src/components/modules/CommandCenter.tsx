@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   Zap,
   AlertTriangle,
@@ -13,25 +13,62 @@ import { StatCard } from '../common/StatCard';
 import { DataCenterScene } from '../3d/DataCenterScene';
 import { RackViewer } from '../3d/RackViewer';
 import { mockRacks } from '../../mock/mockClusterData';
-import { apiService, OverviewData, WorkloadListResponse } from '../../services/apiService';
+import {
+  apiService, OverviewData, WorkloadListResponse, TwinRacksResponse, TwinRack,
+} from '../../services/apiService';
 
 function fmt(n: number | null | undefined, dp = 1): string {
   if (n == null) return '—';
   return n.toLocaleString(undefined, { maximumFractionDigits: dp, minimumFractionDigits: dp });
 }
 
+/** Map a real backend rack aggregate into the 3D display shape. */
+function toDisplayRack(t: TwinRack, index: number): ServerRack {
+  const fallback = mockRacks[index % mockRacks.length];
+  return {
+    id: t.rack_id,
+    name: `Rack ${t.rack_id} (live)`,
+    zone: 'DCGM telemetry',
+    nodeCount: t.node_count,
+    // Display power: per-GPU average × 8 blades (illustrative geometry has 8 slots)
+    totalPowerKw: +(((t.avg_power_watts ?? 0) * 8) / 1000).toFixed(2),
+    avgTempCelsius: 0, // not available in real telemetry
+    pueContribution: 0,
+    nodes: [],
+    source: 'live',
+    telemetry: {
+      rack_id: t.rack_id,
+      avg_power_watts: t.avg_power_watts,
+      max_power_watts: t.max_power_watts,
+      avg_sm_util_pct: t.avg_sm_util_pct,
+      total_actual_kwh: t.total_actual_kwh,
+      total_predicted_kwh: t.total_predicted_kwh,
+      anomaly_count: t.anomaly_count,
+      node_count: t.node_count,
+    },
+    ...(fallback ? {} : {}),
+  };
+}
+
 export const CommandCenter: React.FC = () => {
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [anomalies, setAnomalies] = useState<WorkloadListResponse | null>(null);
+  const [twin, setTwin] = useState<TwinRacksResponse | null>(null);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [selectedRack, setSelectedRack] = useState<ServerRack | null>(null);
 
   useEffect(() => {
     apiService.overview().then(setOverview).catch((e: Error) => setErrs(p => ({ ...p, ov: e.message })));
     apiService.anomalyWorkloads({ limit: 8 }).then(setAnomalies).catch((e: Error) => setErrs(p => ({ ...p, anom: e.message })));
+    apiService.twinRacks().then(setTwin).catch((e: Error) => setErrs(p => ({ ...p, twin: e.message })));
   }, []);
 
-  const racks = mockRacks;
+  const racks = useMemo(() => {
+    if (twin && twin.racks.length > 0) {
+      return twin.racks.map((t, i) => toDisplayRack(t, i));
+    }
+    return mockRacks; // fallback: illustrative racks (clearly labelled)
+  }, [twin]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -117,13 +154,15 @@ export const CommandCenter: React.FC = () => {
           onSelectRack={(rack) => setSelectedRack(rack)}
         />
 
-        {/* Illustrative data disclaimer */}
-        <div className="glass-panel rounded-xl p-3 border border-amber-500/20 flex items-start gap-2">
-          <Info className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
-          <p className="text-[11px] text-amber-200 font-mono leading-relaxed">
-            <strong>Illustrative 3D Visualization:</strong> The rack layout, temperatures, and power figures shown in the
-            3D scene are representative of a high-density GPU data center environment. The KPI cards above display
-            real metrics from the CarbonIQ SAS-integrated dataset (96,893 GPU instances, 74,849 workloads).
+        {/* Telemetry source notice */}
+        <div className="glass-panel rounded-xl p-3 border border-cyan-500/20 flex items-start gap-2">
+          <Info className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5" />
+          <p className="text-[11px] text-slate-300 font-mono leading-relaxed">
+            {twin && twin.racks.length > 0
+              ? <><strong>Live telemetry:</strong> Rack values (power draw, SM utilisation, energy, anomaly counts) are aggregated from the real DCGM device dataset. The 3D rack layout is an illustrative representation; no GPU temperature field exists in the recorded telemetry.
+              </>
+              : <><strong>Illustrative 3D Visualization:</strong> The rack layout, temperatures, and power figures shown in the 3D scene are representative. The KPI cards above display real metrics from the CarbonIQ SAS-integrated dataset (96,893 GPU instances, 74,849 workloads).</>
+            }
           </p>
         </div>
       </div>

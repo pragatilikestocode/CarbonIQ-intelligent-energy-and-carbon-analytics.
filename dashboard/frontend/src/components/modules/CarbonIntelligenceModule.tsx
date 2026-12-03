@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
-  BarChart, Bar, Cell,
+  BarChart, Bar, Cell, Legend,
 } from 'recharts';
 import { Leaf, Globe, AlertCircle, Database, Info } from 'lucide-react';
 import {
   apiService, CarbonTrendResponse, CarbonStateResponse, EmissionsSummary,
+  CarbonForecastResponse,
 } from '../../services/apiService';
 
 function fmt(n: number | null | undefined, dp = 2): string {
@@ -19,7 +20,8 @@ export const CarbonIntelligenceModule: React.FC = () => {
   const [trend, setTrend] = useState<CarbonTrendResponse | null>(null);
   const [states, setStates] = useState<CarbonStateResponse | null>(null);
   const [emissions, setEmissions] = useState<EmissionsSummary | null>(null);
-  const [models, setModels] = useState<{ training: Record<string, unknown>[]; validation: Record<string, unknown>[]; note: string } | null>(null);
+  const [models, setModels] = useState<{ training: Record<string, unknown>[]; validation: Record<string, unknown>[]; experiments: Record<string, unknown>[]; note: string } | null>(null);
+  const [forecast, setForecast] = useState<CarbonForecastResponse | null>(null);
   const [errs, setErrs] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -27,7 +29,21 @@ export const CarbonIntelligenceModule: React.FC = () => {
     apiService.carbonStateComparison().then(setStates).catch((e: Error) => setErrs(p => ({ ...p, states: e.message })));
     apiService.carbonEmissionsSummary().then(setEmissions).catch((e: Error) => setErrs(p => ({ ...p, em: e.message })));
     apiService.carbonModelComparison().then(setModels).catch((e: Error) => setErrs(p => ({ ...p, models: e.message })));
+    apiService.carbonForecast().then(setForecast).catch((e: Error) => setErrs(p => ({ ...p, forecast: e.message })));
   }, []);
+
+  // Historical (last 24 months) + held-out forecast rows for the chart
+  const forecastData = React.useMemo(() => {
+    if (!forecast) return [];
+    const hist = forecast.history.slice(-24).map(r => ({
+      date: r.date.slice(2), actual: r.actual, predicted: null, lower: null, upper: null,
+    }));
+    const fc = forecast.forecast.map(r => ({
+      date: r.date.slice(2), actual: r.actual, predicted: r.predicted,
+      lower: r.lower ?? null, upper: r.upper ?? null,
+    }));
+    return [...hist, ...fc];
+  }, [forecast]);
 
   // Thin trend data for label readability (every 6th point)
   const trendRows = trend?.rows ?? [];
@@ -153,7 +169,7 @@ export const CarbonIntelligenceModule: React.FC = () => {
         )}
       </div>
 
-      {/* Forecasting Models */}
+      {/* Forecasting Models — original SAS training metrics */}
       <div className="glass-panel rounded-2xl p-5 border border-slate-800">
         <h3 className="text-sm font-bold text-white font-mono uppercase mb-4 flex items-center gap-2">
           <Info className="w-4 h-4 text-cyan-400" /> Carbon Intensity Forecasting Models
@@ -181,8 +197,83 @@ export const CarbonIntelligenceModule: React.FC = () => {
                 </tbody>
               </table>
             </div>
-            <p className="text-[11px] text-slate-500 font-mono">{models.note}</p>
+            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 mb-3">
+              <p className="text-[10px] text-amber-300 font-mono leading-relaxed">
+                ⚠ The metrics above were computed by the original SAS programs on the
+                <strong> training data only</strong> and are not test accuracy. The table below
+                shows genuine held-out TEST metrics from the controlled experiments.
+              </p>
+            </div>
+
+            {/* Experiment table: train / val / test, chronological splits */}
+            {models.experiments && models.experiments.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[10px] font-mono">
+                  <thead>
+                    <tr className="text-slate-500 border-b border-slate-800">
+                      <th className="text-left py-2 pr-3">Model</th>
+                      <th className="text-right py-2 pr-3">Train RMSE</th>
+                      <th className="text-right py-2 pr-3">Val RMSE</th>
+                      <th className="text-right py-2 pr-3">Test RMSE</th>
+                      <th className="text-right py-2 pr-3">Test MAE</th>
+                      <th className="text-right py-2">Selected</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {models.experiments.map((r: any, i: number) => (
+                      <tr key={i} className={`border-b border-slate-900 ${r.selected === 'YES' ? 'bg-emerald-500/5' : ''}`}>
+                        <td className="py-1.5 pr-3 text-slate-200">{r.model}</td>
+                        <td className="py-1.5 pr-3 text-right text-slate-500">{r.train_rmse}</td>
+                        <td className="py-1.5 pr-3 text-right text-slate-400">{r.val_rmse}</td>
+                        <td className="py-1.5 pr-3 text-right text-slate-300">{r.test_rmse ?? '—'}</td>
+                        <td className="py-1.5 pr-3 text-right text-slate-300">{r.test_mae ?? '—'}</td>
+                        <td className="py-1.5 text-right">{r.selected === 'YES' ? <span className="text-emerald-400">● yes</span> : ''}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-[10px] text-slate-600 font-mono">
+                No experiment artifacts found. Run experiments/run_carbon_experiments.py.
+              </p>
+            )}
+            <p className="text-[11px] text-slate-500 font-mono mt-2">{models.note}</p>
           </>
+        )}
+      </div>
+
+      {/* Historical vs Forecast (held-out test year) */}
+      <div className="glass-panel rounded-2xl p-5 border border-slate-800">
+        <h3 className="text-sm font-bold text-white font-mono uppercase mb-1 flex items-center gap-2">
+          <Info className="w-4 h-4 text-cyan-400" /> Historical vs Forecast Carbon Intensity
+        </h3>
+        <p className="text-[10px] text-slate-500 font-mono mb-3">
+          Last 24 months of history plus the 12-month held-out test forecast with 80 %
+          prediction intervals (validation-residual quantiles). gCO₂/kWh.
+        </p>
+        {errs.forecast ? (
+          <ErrorBox msg={errs.forecast} />
+        ) : !forecast ? (
+          <div className="flex items-center justify-center h-48 text-slate-600 font-mono text-xs">
+            Forecast artifact not yet generated. Run experiments/run_carbon_experiments.py.
+          </div>
+        ) : (
+          <ResponsiveContainer width="100%" height={260}>
+            <LineChart data={forecastData}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+              <XAxis dataKey="date" tick={{ fill: '#94a3b8', fontSize: 9 }} />
+              <YAxis tick={{ fill: '#94a3b8', fontSize: 9 }} width={40}
+                label={{ value: 'gCO₂/kWh', fill: '#64748b', fontSize: 10, angle: -90, position: 'insideLeft' }} />
+              <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8, fontSize: 11 }}
+                formatter={(v: number, n: string) => [v != null ? v.toFixed(1) : '—', n]} />
+              <Legend wrapperStyle={{ fontSize: 10 }} />
+              <Line type="monotone" dataKey="actual" stroke="#10b981" strokeWidth={1.5} dot={false} name="Actual" connectNulls />
+              <Line type="monotone" dataKey="predicted" stroke="#00f5ff" strokeWidth={1.5} strokeDasharray="5 3" dot={{ r: 2 }} name="Predicted (test year)" connectNulls />
+              <Line type="monotone" dataKey="upper" stroke="#334155" strokeWidth={0.8} dot={false} name="80% upper" connectNulls />
+              <Line type="monotone" dataKey="lower" stroke="#334155" strokeWidth={0.8} dot={false} name="80% lower" connectNulls />
+            </LineChart>
+          </ResponsiveContainer>
         )}
       </div>
     </div>

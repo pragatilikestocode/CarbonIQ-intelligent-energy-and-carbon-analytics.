@@ -1,0 +1,55 @@
+{
+  "generated_at": "2026-12-03T14:36:33.576306+00:00",
+  "round": 4,
+  "model_version": "v4.0-2026-12",
+  "selected_model": "Ridge compact seasonal (\u03b1=5.0)",
+  "config": "StandardScaler + Ridge(alpha=5.0), compact Fourier+lags",
+  "features": [
+    "lag_1",
+    "lag_12",
+    "month_sin",
+    "month_cos",
+    "month_sin2",
+    "month_cos2"
+  ],
+  "model_file": "outputs/model_experiments/models/carbon_intensity_selected_model.joblib",
+  "train_metrics": {
+    "observations": 47,
+    "mae": 10.4713,
+    "mse": 176.4169,
+    "rmse": 13.2822,
+    "r2": 0.8705,
+    "mape": 1.72
+  },
+  "val_metrics": {
+    "observations": 12,
+    "mae": 10.0268,
+    "mse": 144.3773,
+    "rmse": 12.0157,
+    "r2": 0.9019,
+    "mape": 1.64
+  },
+  "test_metrics": {
+    "observations": 12,
+    "mae": 14.3237,
+    "mse": 264.6316,
+    "rmse": 16.2675,
+    "r2": 0.8382,
+    "mape": 2.49
+  },
+  "v3_baseline_test": {
+    "model": "Ridge \u03b1=0.01 (v3 baseline)",
+    "test_rmse": 15.4794,
+    "test_mae": 12.7327,
+    "test_r2": 0.8535
+  },
+  "improvement_over_v3": {
+    "rmse_reduction": -0.7881,
+    "mae_reduction": -1.591,
+    "r2_gain": -0.0153
+  },
+  "forecast_interval_q10": -12.453406623344664,
+  "forecast_interval_q90": 15.42011859203068,
+  "interval_coverage_pct": 50.0,
+  "note": "MAPE is mathematically valid for CO2 intensity (always strictly positive, ~530-670 gCO2/kWh)."
+}
