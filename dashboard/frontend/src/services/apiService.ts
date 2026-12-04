@@ -4,11 +4,31 @@
  *
  * The API base URL is environment-driven:
  *   - Development:      VITE_API_BASE unset → same-origin `/api` via the Vite proxy.
- *   - Production:      set VITE_API_BASE=https://api.your-domain.com
+ *   - Production:      set VITE_API_BASE to the backend origin in Vercel.
  * No hardcoded localhost URLs.
  */
 
-export const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
+function normalizeApiBase(value: string | undefined): string {
+  const configuredBase = value?.trim();
+  if (!configuredBase) return '';
+
+  const withoutApiSuffix = configuredBase
+    .replace(/\/+$/, '')
+    .replace(/(?:\/api)+$/i, '');
+  let url: URL;
+  try {
+    url = new URL(withoutApiSuffix);
+  } catch {
+    throw new Error('VITE_API_BASE must be an absolute backend URL, such as https://your-service.onrender.com');
+  }
+
+  if (!['http:', 'https:'].includes(url.protocol) || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('VITE_API_BASE must be a backend origin without a path, query, or fragment');
+  }
+  return url.origin;
+}
+
+export const API_BASE = normalizeApiBase(import.meta.env.VITE_API_BASE);
 
 export interface OverviewData {
   workloads: number;
@@ -308,18 +328,47 @@ export interface ModelPerformanceOverview {
 }
 
 function buildUrl(path: string, params?: Record<string, string | number | boolean | undefined | null>): string {
-  const url = new URL(API_BASE + path, window.location.origin);
+  const baseUrl = API_BASE ? `${API_BASE}/` : window.location.origin;
+  const url = new URL(path, baseUrl);
   if (params) Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null) url.searchParams.set(k, String(v)); });
   return url.toString();
 }
 
 async function apiFetch<T>(url: string): Promise<T> {
-  const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
-  if (!r.ok) {
-    const text = await r.text();
-    throw new Error(`API ${r.status}: ${text.slice(0, 200)}`);
+  let response: Response;
+  try {
+    response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    const message = `Unable to reach API at ${url}: ${reason}`;
+    console.error(`[CarbonIQ API] ${message}`, error);
+    throw new Error(message);
   }
-  return r.json() as Promise<T>;
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    let detail = body.slice(0, 200);
+    try {
+      const parsed = JSON.parse(body) as { detail?: unknown; error?: unknown };
+      const apiDetail = parsed.detail ?? parsed.error;
+      if (typeof apiDetail === 'string') detail = apiDetail;
+      else if (apiDetail !== undefined) detail = JSON.stringify(apiDetail).slice(0, 200);
+    } catch {
+      // Keep the response text when the server does not return JSON.
+    }
+    const message = `API ${response.status} ${response.statusText}${detail ? `: ${detail}` : ''}`;
+    console.error(`[CarbonIQ API] ${url} — ${message}`);
+    throw new Error(message);
+  }
+
+  try {
+    return await response.json() as T;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    const message = `Invalid JSON response from API at ${url}: ${reason}`;
+    console.error(`[CarbonIQ API] ${message}`, error);
+    throw new Error(message);
+  }
 }
 
 export const apiService = {
@@ -351,5 +400,6 @@ export const apiService = {
 /** Absolute URL for direct links (e.g. PDF download) — resolves relative API paths. */
 export function absoluteApiUrl(path: string): string {
   if (/^https?:\/\//.test(path)) return path;
-  return API_BASE + path;
+  const baseUrl = API_BASE ? `${API_BASE}/` : window.location.origin;
+  return new URL(path, baseUrl).toString();
 }

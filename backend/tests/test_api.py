@@ -11,7 +11,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import app
+from backend.app import app, create_app
 from backend.config import get_settings
 
 
@@ -28,6 +28,46 @@ def test_health(client):
     assert body["status"] == "HEALTHY"
     assert body["datasets_loaded"]["workloads"] > 0
     assert body["datasets_loaded"]["device_instances"] > 0
+
+
+def test_production_cors_uses_explicit_origin(monkeypatch):
+    origin = "https://carboniq.example.vercel.app"
+    monkeypatch.setenv("CARBONIQ_ENV", "production")
+    monkeypatch.setenv("CARBONIQ_CORS_ORIGINS", f"{origin}/")
+    get_settings.cache_clear()
+    try:
+        settings = get_settings()
+        assert settings.allowed_cors_origins == [origin]
+
+        with TestClient(create_app()) as production_client:
+            response = production_client.options(
+                "/api/health",
+                headers={
+                    "Origin": origin,
+                    "Access-Control-Request-Method": "GET",
+                    "Access-Control-Request-Headers": "content-type",
+                },
+            )
+        assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == origin
+        assert "GET" in response.headers["access-control-allow-methods"]
+        assert "content-type" in response.headers["access-control-allow-headers"].lower()
+        assert "access-control-allow-credentials" not in response.headers
+    finally:
+        get_settings.cache_clear()
+
+
+def test_production_cors_rejects_wildcard(monkeypatch):
+    from pydantic import ValidationError
+
+    monkeypatch.setenv("CARBONIQ_ENV", "production")
+    monkeypatch.setenv("CARBONIQ_CORS_ORIGINS", "*")
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(ValidationError, match="wildcards and URL paths are not allowed"):
+            get_settings()
+    finally:
+        get_settings.cache_clear()
 
 
 def test_overview_matches_executive_summary(client):

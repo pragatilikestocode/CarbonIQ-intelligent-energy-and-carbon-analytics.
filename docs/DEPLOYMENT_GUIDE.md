@@ -23,7 +23,7 @@ npm run dev                    # http://localhost:5173
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
 | `CARBONIQ_ENV` | No | `development` | `development` / `production` |
-| `CARBONIQ_CORS_ORIGINS` | Prod | (dev list) | Comma-separated allowed origins |
+| `CARBONIQ_CORS_ORIGINS` | Prod | (dev list) | Comma-separated allowed origins; production requires explicit origins |
 | `CARBONIQ_GITHUB_REPO` | No | (empty) | `owner/repo` for CI/CD status panel |
 | `CARBONIQ_GITHUB_TOKEN` | No | (empty) | GitHub personal access token (public_repo scope) |
 | `CARBONIQ_LOG_LEVEL` | No | `INFO` | Logging verbosity |
@@ -32,7 +32,21 @@ Frontend:
 
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
-| `VITE_API_BASE` | Prod | (empty = same-origin) | Full backend API URL |
+| `VITE_API_BASE` | Prod | (empty = same-origin) | Backend origin (no path); Vite embeds it at build time |
+
+### Vercel + Render production connection
+
+In Vercel, set `VITE_API_BASE` to `https://carboniq-intelligent-energy-and-carbon.onrender.com`
+for the Production environment (and Preview too, if preview deployments should use this
+backend). Do not add `/api`; the frontend adds the route prefix itself. Rebuild and
+redeploy the frontend after changing this variable.
+
+In Render, set `CARBONIQ_ENV=production` and `CARBONIQ_CORS_ORIGINS` to the exact
+Vercel origin, including `https://` but with no path or trailing slash, for example
+`https://your-project.vercel.app`. Include a custom Vercel domain as an additional
+comma-separated origin if users access the app through it. The API does not require
+cookies or credentials, so CORS credentials remain disabled. Redeploy the backend
+after changing its environment variables.
 
 ## Production build
 

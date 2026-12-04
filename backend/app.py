@@ -1,3 +1,4 @@
+
 """
 CarbonIQ – FastAPI Application Factory
 ======================================
@@ -5,15 +6,15 @@ Assembles the application from modular route packages.
 
 RUN COMMANDS:
   Development:    uvicorn backend.app:app --reload --port 8000
-  Production:     uvicorn backend.app:app --host 0.0.0.0 --port 8000 --workers 2
+  Production:     uvicorn backend.app:app --host 0.0.0.0 --port $PORT --workers 2
 
 Do NOT run backend/main.py directly — it is the legacy monolith preserved for
-compatibility.  This file is the new production entry point.
+compatibility. This file is the production entry point.
 """
+
 from __future__ import annotations
 
 import logging
-import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -37,31 +38,39 @@ from backend.routes.system import set_refresh_time
 # ---------------------------------------------------------------------------
 # Logging
 # ---------------------------------------------------------------------------
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
-logger = logging.getLogger("carboniq")
 
+logger = logging.getLogger("carboniq")
 
 # ---------------------------------------------------------------------------
 # Lifespan (startup / shutdown)
 # ---------------------------------------------------------------------------
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Load heavy datasets once at startup; clean up on shutdown."""
-    logger.info("CarbonIQ backend starting — loading datasets…")
+
+    logger.info("CarbonIQ backend starting — loading datasets...")
+
     load_cached_datasets()
     set_refresh_time()
-    logger.info("Datasets ready.  Serving at /api")
+
+    logger.info("Datasets ready. Serving at /api")
+
     yield
+
     logger.info("CarbonIQ backend shutting down.")
 
+# ---------------------------------------------------------------------------
+# Application Factory
+# ---------------------------------------------------------------------------
 
-# ---------------------------------------------------------------------------
-# App
-# ---------------------------------------------------------------------------
 def create_app() -> FastAPI:
+
     settings = get_settings()
 
     application = FastAPI(
@@ -78,26 +87,57 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # --- CORS ---
-    # In production, restrict to the configured frontend origins.
-    # Never use wildcard ("*") with real user data or when credentials are needed.
-    cors_origins = settings.cors_origins
+    # -----------------------------------------------------------------------
+    # CORS CONFIGURATION
+    # -----------------------------------------------------------------------
+
+    # Production frontend origin.
+    production_frontend = "https://carboniq-frontend.onrender.com"
+
+    # Start with origins configured through backend settings.
+    cors_origins = list(settings.allowed_cors_origins or [])
+
+    # Explicitly allow the deployed Render frontend.
+    cors_origins.append(production_frontend)
+
+    # Allow local frontend development.
     if settings.env == "development":
-        # Allow the Vite dev server on common ports during local development.
-        cors_origins = list(set(cors_origins + [
-            "http://localhost:3000", "http://localhost:5173", "http://localhost:4173",
-            "http://127.0.0.1:5173", "http://127.0.0.1:3000",
-        ]))
+        cors_origins.extend([
+            "http://localhost:3000",
+            "http://localhost:5173",
+            "http://localhost:4173",
+            "http://127.0.0.1:3000",
+            "http://127.0.0.1:5173",
+        ])
+
+    # Remove duplicate origins and empty values.
+    cors_origins = list({
+        origin.strip().rstrip("/")
+        for origin in cors_origins
+        if isinstance(origin, str) and origin.strip()
+    })
+
+    logger.info("Configured CORS origins: %s", cors_origins)
 
     application.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins,
         allow_credentials=False,
-        allow_methods=["GET"],
+        allow_methods=[
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+            "OPTIONS",
+        ],
         allow_headers=["*"],
     )
 
-    # --- Routers ---
+    # -----------------------------------------------------------------------
+    # API ROUTERS
+    # -----------------------------------------------------------------------
+
     application.include_router(overview.router)
     application.include_router(energy.router)
     application.include_router(anomalies.router)
@@ -107,42 +147,88 @@ def create_app() -> FastAPI:
     application.include_router(sas.router)
     application.include_router(system.router)
 
-    # --- Top-level Executive Summary endpoint (consumed by ExecutiveSummaryReport.tsx) ---
+    # -----------------------------------------------------------------------
+    # EXECUTIVE SUMMARY
+    # -----------------------------------------------------------------------
+
     @application.get("/api/summary", tags=["overview"])
     def executive_summary():
         return overview.build_executive_summary()
 
-    # --- Health convenience alias (preserves backward compatibility) ---
+    # -----------------------------------------------------------------------
+    # HEALTH CHECK
+    # -----------------------------------------------------------------------
+
     @application.get("/api/health", tags=["health"])
     def health():
+
         from backend.data import df_workloads, df_details
+
         return {
             "status": "HEALTHY",
             "version": "4.0.0",
-            "note": "Data source: exported SAS CSV files — not live SAS inference.",
+            "note": (
+                "Data source: exported SAS CSV files — "
+                "not live SAS inference."
+            ),
             "datasets_loaded": {
-                "workloads": len(df_workloads) if df_workloads is not None else 0,
-                "device_instances": len(df_details) if df_details is not None else 0,
+                "workloads": (
+                    len(df_workloads)
+                    if df_workloads is not None
+                    else 0
+                ),
+                "device_instances": (
+                    len(df_details)
+                    if df_details is not None
+                    else 0
+                ),
             },
         }
 
-    # --- Centralized error handling ---
+    # -----------------------------------------------------------------------
+    # CENTRALIZED ERROR HANDLING
+    # -----------------------------------------------------------------------
+
     @application.exception_handler(Exception)
-    async def generic_exception_handler(request: Request, exc: Exception):
-        logger.error("Unhandled exception on %s: %s", request.url.path, exc, exc_info=True)
+    async def generic_exception_handler(
+        request: Request,
+        exc: Exception,
+    ):
+
+        logger.error(
+            "Unhandled exception on %s: %s",
+            request.url.path,
+            exc,
+            exc_info=True,
+        )
+
         return JSONResponse(
             status_code=500,
-            content={"error": "Internal server error", "detail": str(exc)},
+            content={
+                "error": "Internal server error",
+                "detail": str(exc),
+            },
         )
 
     return application
 
+# ---------------------------------------------------------------------------
+# Application Instance
+# ---------------------------------------------------------------------------
 
 app = create_app()
 
 # ---------------------------------------------------------------------------
-# CLI entry point – only runs when this file is called directly
+# CLI Entry Point
 # ---------------------------------------------------------------------------
+
 if __name__ == "__main__":
+
     import uvicorn
-    uvicorn.run("backend.app:app", host="0.0.0.0", port=8000, reload=True)
+
+    uvicorn.run(
+        "backend.app:app",
+        host="0.0.0.0",
+        port=8000,
+        reload=True,
+    )
