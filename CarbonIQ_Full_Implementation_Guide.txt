@@ -1,0 +1,668 @@
+================================================================================
+CARBONIQ — AI-POWERED GPU DATA CENTER ENERGY & CARBON INTELLIGENCE
+COMPLETE IMPLEMENTATION GUIDE, ARCHITECTURE, SOURCE CODE & FILE REFERENCE
+================================================================================
+Repository Path : c:\Users\naray\OneDrive\Pictures\Documents\Desktop\CarbonIQ\CarbonIQ-Repository
+GitHub Remote   : pragatilikestocode/CarbonIQ-intelligent-energy-and-carbon-analytics.
+Default Branch  : master
+Version         : 4.0.0
+================================================================================
+
+
+================================================================================
+1. EXECUTIVE SUMMARY & END-TO-END ARCHITECTURE
+================================================================================
+
+CarbonIQ is a 4-layer analytical and web platform built to monitor, predict,
+detect anomalies in, and evaluate carbon emissions for high-density GPU compute
+workloads using real NVIDIA DCGM + Slurm scheduler traces (74,849 unique GPU
+workloads / 96,893 device-level instances) and India power-sector monthly CO2
+grid intensity time-series data (71 usable months from 2020-01 to 2025-11).
+
+END-TO-END DATA & EXECUTION FLOW:
+
+  +--------------------------------------------------------------------------+
+  | LAYER 1: SAS DATA PREPARATION, INTEGRATION & BASELINE MODELING           |
+  |  - Member 1: Slurm job traces + DCGM GPU telemetry merge & deduplication |
+  |  - Member 2: SAS PROC HPFOREST GPU energy baseline (Joules)              |
+  |  - Member 3: India CO2 intensity, Scope 2 emissions & 10% scenario       |
+  |  - Master SAS Integration: integration/carboniq_full_integration.sas     |
+  |    -> Exports outputs/*.csv (source of truth for telemetry & emissions)  |
+  +--------------------------------------------------------------------------+
+                                      |
+                                      v
+  +--------------------------------------------------------------------------+
+  | LAYER 2: PYTHON CONTROLLED ML EXPERIMENTS (experiments/)                 |
+  |  - GPU Energy (run_energy_experiments_v3.py):                            |
+  |      Strict id_job-level split (0 job overlap across TRAIN/VAL/TEST)     |
+  |      Selected on VAL RMSE: RF rich v3 (n=400, d=22, mf=0.6, leaf=2)      |
+  |      TEST R^2: 0.4497 | RMSE: 125,105.64 J | MAE: 66,970.95 J            |
+  |  - Carbon Intensity (run_carbon_experiments_v4.py):                      |
+  |      Chronological split + TimeSeriesSplit 3-fold CV selection           |
+  |      Selected: Ridge compact seasonal (alpha=5.0)                        |
+  |      TEST R^2: 0.8382 | RMSE: 16.27 gCO2/kWh | MAPE: 2.49%               |
+  |    -> Exports outputs/model_experiments/*.csv, *.json, models/*.joblib   |
+  +--------------------------------------------------------------------------+
+                                      |
+                                      v
+  +--------------------------------------------------------------------------+
+  | LAYER 3: FASTAPI REST BACKEND (backend/)                                 |
+  |  - Loads integrated CSVs once at startup (lifespan cache)                |
+  |  - 8 modular FastAPI routers + /api/health + /api/summary (22 endpoints) |
+  |  - Queries GitHub Actions REST API live via httpx for CI/CD status       |
+  |  - Streams SAS Visual Analytics PDF reports safely (path-traversal guard)|
+  |  - Verified by 16 pytest tests in backend/tests/test_api.py              |
+  +--------------------------------------------------------------------------+
+                                      |
+                                      v
+  +--------------------------------------------------------------------------+
+  | LAYER 4: REACT + TYPESCRIPT + RECHARTS + THREE.JS FRONTEND               |
+  |  - dashboard/frontend (Vite + Tailwind CSS + React 18 + Recharts + R3F)  |
+  |  - 9 navigation tabs + embedded 6-graph Model Performance & Accuracy hub |
+  |  - Interactive Three.js 3D Data Center Digital Twin with live DCGM racks |
+  |  - Live GitHub Actions CI/CD workflow monitor in System Health tab       |
+  +--------------------------------------------------------------------------+
+                                      ^
+                                      |
+  +--------------------------------------------------------------------------+
+  | LAYER 5: GITHUB ACTIONS CI/CD (.github/workflows/)                       |
+  |  - backend-ci.yml : Python syntax, pytest suite, live uvicorn smoke test |
+  |  - frontend-ci.yml: npm ci, tsc --noEmit, vite production build          |
+  |  - deploy.yml     : artifact build + guarded deploy job (if: false)      |
+  +--------------------------------------------------------------------------+
+
+
+================================================================================
+2. TECHNOLOGY STACK & DEPENDENCIES
+================================================================================
+
+2.1 Backend Python Dependencies (requirements.txt)
+--------------------------------------------------
+  fastapi>=0.110
+  uvicorn[standard]>=0.29
+  pandas>=2.2
+  numpy>=1.26
+  scikit-learn>=1.4
+  xgboost>=2.0
+  joblib>=1.3
+  pydantic>=2.6
+  pydantic-settings>=2.2
+  httpx>=0.27
+  pytest>=8.0
+
+2.2 Frontend Node Dependencies (dashboard/frontend/package.json)
+----------------------------------------------------------------
+  Runtime dependencies:
+    react (^18.3.1), react-dom (^18.3.1)
+    recharts (^2.12.7)                      -- All 2D analytical graphs
+    three (^0.164.1), @react-three/fiber (^8.16.6), @react-three/drei (^9.105.6) -- 3D Digital Twin
+    lucide-react (^0.395.0)                 -- Icons
+    framer-motion (^11.2.10), clsx (^2.1.1), tailwind-merge (^2.3.0)
+    @sassoftware/va-report-components (^2.39.0), hls.js (^1.7.4)
+  Dev dependencies:
+    typescript (^5.4.5), vite (^5.2.11), @vitejs/plugin-react (^4.3.0),
+    tailwindcss (^3.4.3), postcss (^8.4.38), autoprefixer (^10.4.19)
+
+
+================================================================================
+3. COMPLETE REPOSITORY DIRECTORY & FILE INVENTORY
+================================================================================
+
+ROOT CONFIGURATION & SAS EXPLORATION FILES:
+  .env                                  -- Local environment config (gitignored; CARBONIQ_GITHUB_REPO)
+  .env.example                          -- Template env config documenting optional CARBONIQ_GITHUB_TOKEN
+  .gitignore                            -- Ignores .env, venvs, node_modules, __pycache__, *.log
+  requirements.txt                      -- Python dependencies for backend, ML experiments, tests
+  Program 1.sas .. Program 6.sas        -- SAS Viya prep scripts (import, feature audit, gres_req, split)
+  SAS Program.sas / Testing.sas         -- SAS connection verification scripts
+  Technical_Implementation_Report.md    -- Detailed technical summary
+  CarbonIQ_Full_Implementation_Guide.txt -- This master guide
+
+INTEGRATION & SAS MODULES:
+  integration/
+    carboniq_full_integration.sas       -- Central 458-line SAS pipeline merging M1 + M2 + Anomaly + M3
+  member_1_data_preprocessing/
+    .gitkeep                            -- Placeholder; processed M1 output sits in data/processed/
+  member_2_module_1_gpu_energy/
+    01_data_preparation/
+      member2_data_import.sas           -- SAS import & split prep
+      FINAL_ML_DATA.csv                 -- Cleaned workload feature table (CSV)
+      ML_MODEL_READY.csv                -- Model-ready dataset (CSV)
+    02_model_training/
+      gpu_energy_target_inspection.sas  -- Target skewness & summary stats
+      rf_model_training.sas             -- SAS PROC HPFOREST (200 trees, depth 20, TRAIN split)
+    03_model_validation/
+      rf_model_validation.sas           -- Validation scoring
+    04_model_scoring/
+      rf_model_scoring.sas              -- Held-out test scoring
+    *.sas7bdat                          -- SAS binary datasets (ml_model_ready, energy_predictions, etc.)
+  member_3_module_2_carbon_intelligence/
+    01_data_preparation/import_datasets.sas
+    02_carbon_analysis/                 -- arima_model.sas, stationarity, trend, differencing, ML checks
+    03_emissions_calculation/gpu_emissions_calculation.sas
+    04_machine_learning/                -- gradient_boosting_model.sas, random_forest_model.sas, validation
+    05_optimization/carbon_optimization.sas
+    07_model_validation/model_validation_summary.sas
+    carbon_intelligence_analysis.sas    -- Master Member 3 script
+    *.sas7bdat                          -- Stored SAS binary outputs
+
+DATA & EXPORTED OUTPUTS:
+  data/processed/
+    master_dataset_integrated.csv       -- Merged Slurm + DCGM telemetry (Member 1)
+    national_carbon_features.csv        -- Monthly India CO2 intensity + past lags & calendar features
+    state_carbon_features.csv           -- State-level India CO2 intensity comparison
+  outputs/
+    carbon_intensity_reference.csv      -- Benchmark factor (615.1726506 gCO2/kWh)
+    carboniq_executive_summary.csv      -- Single-row integrated KPI summary
+    carboniq_full_integrated_workload.csv -- 74,849 unique GPU jobs (22 columns)
+    carboniq_full_integrated_detail.csv   -- 96,893 device instances
+    carbon_predictions.csv / carboniq_dashboard_summary.csv
+    module_1_gpu_energy/
+      integrated_gpu_energy.csv, rf_model_performance.csv, rf_test_predictions.csv
+    module_2_carbon_intelligence/
+      carbon_optimization_summary.csv, gpu_emissions_summary.csv,
+      model_training_comparison.csv, model_validation_summary.csv
+    model_experiments/
+      energy_model_registry.csv         -- 8 energy candidates across TRAIN/VAL/TEST
+      energy_split_predictions.csv      -- 4,500 deterministic sample rows (1,500 per split)
+      energy_feature_importance.csv     -- 25 features (MDI + Validation Permutation RMSE drop)
+      improved_test_predictions.csv     -- Full 14,633 TEST predictions for energy
+      energy_experiment_report.json     -- Full metadata & metric comparison report
+      carbon_model_registry.csv         -- 10 carbon models across TRAIN/VAL/TimeSeriesSplit CV/TEST
+      carbon_forecast.csv               -- 71 chronological months with split tag & 80% intervals
+      carbon_feature_importance.csv     -- 6 compact features (|Coef| share + Val Permutation)
+      carbon_experiment_report.json     -- Full metadata & metric comparison report
+      models/
+        gpu_energy_selected_model.joblib       -- Serialized RF rich v3 (49.88 MB)
+        carbon_intensity_selected_model.joblib -- Serialized Ridge compact seasonal pipeline
+
+CONTROLLED ML EXPERIMENTS:
+  experiments/
+    run_energy_experiments.py           -- Round 1 energy baseline replication & feature tests
+    run_energy_experiments_v2.py        -- Round 2 feature engineering & hyperparameter tuning
+    run_energy_experiments_v3.py        -- Round 3 production pipeline (ratios + multi-split artifacts)
+    run_carbon_experiments.py .. v3.py  -- Progressive chronological carbon experiments
+    run_carbon_experiments_v4.py        -- Round 4 TimeSeriesSplit-selected compact Ridge pipeline
+
+FASTAPI BACKEND:
+  backend/
+    __init__.py
+    config.py                           -- Pydantic Settings (`CARBONIQ_*`)
+    data.py                             -- Startup CSV loading, NaN sanitizer, rack aggregation
+    app.py                              -- FastAPI application factory, CORS, lifespan, /api/summary
+    main.py                             -- Backward-compatible uvicorn entrypoint shim
+    routes/
+      __init__.py
+      overview.py                       -- /api/overview, /api/overview/model-performance, /api/summary helper
+      energy.py                         -- /api/energy/* (7 endpoints)
+      anomalies.py                      -- /api/anomalies/summary, /api/anomalies/workloads
+      carbon.py                         -- /api/carbon/* (6 endpoints)
+      twin.py                           -- /api/twin/racks
+      reports.py                        -- /api/reports, /api/reports/file/{filename}
+      sas.py                            -- /api/sas/tables
+      system.py                         -- /api/system/health, /api/system/ci-cd, /api/system/datasets
+    tests/
+      test_api.py                       -- 16 pytest tests verifying real CSVs & mocked GitHub states
+
+REACT FRONTEND:
+  dashboard/frontend/
+    index.html, package.json, tsconfig.json, tailwind.config.js, vite.config.ts
+    src/
+      main.tsx, App.tsx, index.css, vite-env.d.ts
+      types/index.ts
+      services/apiService.ts
+      mock/mockClusterData.ts
+      components/
+        common/Navbar.tsx, StatCard.tsx
+        3d/DataCenterScene.tsx, RackViewer.tsx
+        modules/
+          OverviewDashboard.tsx
+          ModelPerformanceAnalytics.tsx
+          EnergyIntelligenceModule.tsx
+          AnomalyDetectionModule.tsx
+          CarbonIntelligenceModule.tsx
+          OptimizationModule.tsx
+          CommandCenter.tsx
+          SasViyaStudio.tsx
+          ExecutiveSummaryReport.tsx
+          SystemHealthModule.tsx
+
+GITHUB ACTIONS & DOCUMENTATION:
+  .github/workflows/
+    backend-ci.yml, frontend-ci.yml, deploy.yml
+  visualizations/
+    GPU Energy Prediction Dashboard on 15 Nov 2026.pdf
+    README.md
+  docs/
+    PROJECT_OVERVIEW.md, SYSTEM_ARCHITECTURE.md, MACHINE_LEARNING_DOCUMENTATION.md,
+    MODEL_PERFORMANCE_REPORT.md, API_DOCUMENTATION.md, CI_CD_DOCUMENTATION.md,
+    DEPLOYMENT_GUIDE.md, DATASET_DOCUMENTATION.md, TESTING_REPORT.md,
+    AUDIT_REPORT.md, LIMITATIONS_AND_FUTURE_WORK.md,
+    generate_explanation.py, CarbonIQ_Complete_Project_Explanation.pdf
+
+
+================================================================================
+4. LAYER 1 — DATA PIPELINE & SAS INTEGRATION IMPLEMENTATION
+================================================================================
+
+4.1 Physical Constants & Unit Integrity
+---------------------------------------
+- All raw GPU energy values (`energyconsumed_joules`, `target_energy`) are measured in JOULES (J).
+- Conversion to kilowatt-hours uses exact physics: 1 kWh = 3,600,000 J.
+  Formula: energy_kwh = energyconsumed_joules / 3,600,000
+- Scope 2 GHG Emissions use India national grid average benchmark factor:
+  carbon_intensity = 615.1726506 gCO2/kWh
+  Formula: emissions_kg = (energy_kwh * carbon_intensity) / 1000
+  Formula: emissions_tonnes = emissions_kg / 1000
+- CRITICAL INTEGRITY RULE: Emissions are computed ONLY from recorded DCGM energy measurements,
+  never from predicted energy values, preventing unit propagation risk.
+
+4.2 Key SAS Logic — Member 2 Training (`rf_model_training.sas`)
+----------------------------------------------------------------
+```sas
+proc hpforest
+    data=gpu.ML_MODEL_READY(where=(upcase(data_split)='TRAIN'))
+    maxtrees=200 maxdepth=20 leafsize=1 seed=12345;
+    target target_energy / level=interval;
+    input cpus_req requested_gpu_count mem_req_kb_imp priority clean_timelimit_imp / level=interval;
+    input memory_missing_flag timelimit_unspecified job_type partition / level=nominal;
+    id id_job;
+run;
+```
+
+4.3 Key SAS Logic — Member 3 Emissions & Optimization
+-----------------------------------------------------
+From `gpu_emissions_calculation.sas` & `carbon_optimization.sas`:
+```sas
+energy_kwh = energyconsumed_joules / 3600000;
+carbon_intensity = 615.1726506;
+emissions_kg = energy_kwh * carbon_intensity / 1000;
+/* Illustrative 10% efficiency improvement scenario */
+optimized_energy_kwh = energy_kwh * 0.90;
+optimized_emissions_kg = optimized_energy_kwh * carbon_intensity / 1000;
+energy_saved_kwh = energy_kwh - optimized_energy_kwh;
+emissions_saved_kg = emissions_kg - optimized_emissions_kg;
+```
+
+4.4 Central Master Integration (`integration/carboniq_full_integration.sas`)
+----------------------------------------------------------------------------
+Steps executed inside `integration/carboniq_full_integration.sas` (458 lines):
+1. Portable path detection (`setup_paths` macro checking SAS Viya remote path or `.`).
+2. Ingest Member 1 master dataset (`data/processed/master_dataset_integrated.csv`), construct
+   composite key `workload_instance_id = catx('_', put(id_job, z12.), strip(Node), put(gpu_id, z2.))`,
+   compute `actual_energy_kwh = actual_energy_joules / 3600000` and `expected_energy_joules = powerusage_watts_avg * totalexecutiontime_sec`, and deduplicate with `PROC SORT NODUPKEY`.
+3. Ingest Member 2 RF predictions (`P_target_energy` / `predicted_energy`) and calculate residuals.
+4. Join Member 1 & Member 2 by `id_job` and evaluate the 5-Rule Anomaly Engine:
+   - `ZERO_ENERGY_ACTIVE_POWER`   (HIGH, score 85): `actual_energy_joules = 0` and `powerusage_watts_avg > 0`
+   - `SENSOR_INTEGRAL_MISMATCH`    (MEDIUM, score 65): `|actual - expected| > 100,000 J`
+   - `PREDICTION_RESIDUAL_OUTLIER` (MEDIUM, score 55): `|target - predicted| > 3 * 135,612.2 J`
+   - `ZOMBIE_IDLE_WORKLOAD`        (CRITICAL, score 95): `power > 80W`, `avg_sm_util < 1%`, `runtime > 300s`
+   - `ZERO_POWER_POSITIVE_ENERGY`  (LOW, score 40): `actual_energy_joules > 0` and `powerusage_watts_avg = 0`
+5. Apply Member 3 carbon factor (615.1726506 gCO2/kWh avg; 518.52 green window) for Scope 2 emissions,
+   illustrative 10% optimization, and green-window shifting estimates.
+6. Aggregate via `PROC SQL` (`GROUP BY id_job`) to eliminate multi-GPU inflation for job-level metrics
+   (`74,849` unique jobs), and produce the 1-row `carboniq_executive_summary.csv`.
+
+Core SAS Anomaly + Carbon Join Code (`integration/carboniq_full_integration.sas`, lines 184-252):
+```sas
+data work.m1_m2_joined;
+    merge work.m1_dedup(in=in_m1) work.m2_predictions_clean(in=in_m2);
+    by id_job;
+    if in_m1;
+
+    if actual_energy_joules = 0 and powerusage_watts_avg > 0 then flag_zero_energy_anomaly = 1;
+    else flag_zero_energy_anomaly = 0;
+
+    if actual_energy_joules > 0 and powerusage_watts_avg = 0 then flag_zero_power_anomaly = 1;
+    else flag_zero_power_anomaly = 0;
+
+    energy_integral_diff = abs(actual_energy_joules - expected_energy_joules);
+    if expected_energy_joules > 0 and energy_integral_diff > 100000 then flag_integral_anomaly = 1;
+    else flag_integral_anomaly = 0;
+
+    %let rf_test_rmse = 135612.2;
+    if energy_abs_error_joules > (3 * &rf_test_rmse) then flag_prediction_outlier = 1;
+    else flag_prediction_outlier = 0;
+
+    if powerusage_watts_avg > 80 and avgsmutilization_pct < 1 and totalexecutiontime_sec > 300
+        then flag_zombie_idle = 1;
+    else flag_zombie_idle = 0;
+    ...
+run;
+```
+
+
+================================================================================
+5. LAYER 2 — MACHINE LEARNING IMPROVEMENT PIPELINE (PYTHON)
+================================================================================
+
+5.1 GPU Energy Prediction (`experiments/run_energy_experiments_v3.py`)
+--------------------------------------------------------------------
+DATASET & ZERO-LEAKAGE SPLIT:
+  - Source: `member_2_module_1_gpu_energy/ml_model_ready.sas7bdat` (96,893 rows)
+  - TRAIN:      67,516 rows (52,421 unique `id_job`)
+  - VALIDATION: 14,744 rows (11,301 unique `id_job`)
+  - TEST:       14,633 rows (11,127 unique `id_job`)
+  - Verified 0 `id_job` overlap across splits.
+  - Strict Leakage Guard: ONLY submission-time request features are used. Runtime telemetry
+    (`powerusage_watts_avg`, `smutilization_pct_avg`, `totalexecutiontime_sec`) is excluded.
+
+FEATURE ENGINEERING (`build_rich_features`, 25 total features):
+```python
+def build_rich_features(d: pd.DataFrame) -> pd.DataFrame:
+    X = pd.DataFrame(index=d.index)
+    cpus = d["cpus_req"].to_numpy(dtype=float)
+    gpus = np.maximum(d["requested_gpu_count"].to_numpy(dtype=float), 1.0)
+    mem = d["mem_req_kb_imp"].to_numpy(dtype=float)
+    tlim = d["clean_timelimit_imp"].to_numpy(dtype=float)
+    prio = d["priority"].to_numpy(dtype=float)
+
+    X["cpus_req"] = cpus
+    X["requested_gpu_count"] = d["requested_gpu_count"].to_numpy(dtype=float)
+    X["mem_req_kb_imp"] = mem
+    X["clean_timelimit_imp"] = tlim
+    X["priority"] = prio
+
+    X["log1p_cpus"] = np.log1p(np.maximum(cpus, 0.0))
+    X["log1p_mem"] = np.log1p(np.maximum(mem, 0.0))
+    X["log1p_timelimit"] = np.log1p(np.maximum(tlim, 0.0))
+    X["log1p_priority"] = np.log1p(np.maximum(prio, 0.0))
+
+    X["cpus_per_gpu"] = cpus / gpus
+    X["mem_per_cpu"] = mem / np.maximum(cpus, 1.0)
+    X["mem_per_gpu"] = mem / gpus
+    X["cpus_x_gpus"] = cpus * d["requested_gpu_count"].to_numpy(dtype=float)
+    X["gpus_x_log_time"] = d["requested_gpu_count"].to_numpy(dtype=float) * X["log1p_timelimit"]
+    X["cpus_x_log_time"] = cpus * X["log1p_timelimit"]
+    X["log_mem_x_log_time"] = X["log1p_mem"] * X["log1p_timelimit"]
+
+    X["memory_missing_flag"] = d["memory_missing_flag"].astype(int)
+    X["timelimit_unspecified"] = d["timelimit_unspecified"].astype(int)
+    return pd.concat([X, pd.get_dummies(d[["job_type", "partition"]], dtype=float)], axis=1)
+```
+
+SELECTION & VERIFIED RESULTS:
+  - 8 candidate models trained on TRAIN; single winner chosen STRICTLY by VALIDATION RMSE:
+    Selected: `RF rich v3 (n=400, d=22, mf=0.6, leaf=2)`
+  - SAS HPFOREST Baseline (TEST): MAE = 84,599.87 J | RMSE = 135,612.20 J | R^2 = 0.3533
+  - Selected RF rich v3 (TRAIN):  MAE = 55,879.90 J | RMSE = 104,825.19 J | R^2 = 0.6120
+  - Selected RF rich v3 (VAL):    MAE = 65,755.05 J | RMSE = 121,896.04 J | R^2 = 0.4900
+  - Selected RF rich v3 (TEST):   MAE = 66,970.95 J | MSE = 15,651,422,102.70 | RMSE = 125,105.64 J | R^2 = 0.4497
+  - Improvement over SAS Baseline: -10,506.56 J RMSE (-7.75%), -17,628.92 J MAE, +0.0963 R^2 gain.
+  - Note on MAPE: Raw MAPE is undefined on 752 zero-energy TEST rows; guarded MAPE (>= 1,000 J,
+    excluding 2,978 rows < 1,000 J) is 652.81%.
+
+5.2 Carbon Intensity Forecasting (`experiments/run_carbon_experiments_v4.py`)
+---------------------------------------------------------------------------
+CHRONOLOGICAL SPLIT & TIME-SERIES VALIDATION:
+  - Source: `data/processed/national_carbon_features.csv` (India CO2 intensity, gCO2/kWh)
+  - 71 usable monthly rows (2020-01 to 2025-11):
+      TRAIN = 47 months (2020-01 to 2023-11)
+      VALIDATION = 12 months (2023-12 to 2024-11)
+      TEST = 12 months (2024-12 to 2025-11)
+  - Future Leakage Audit: Uses only strictly past lags (`lag_1`, `lag_12`) and deterministic
+    Fourier harmonics (`month_sin`, `month_cos`, `month_sin2`, `month_cos2`). Never uses `intensity_change_1m`.
+  - Selection Criterion: 3-fold `TimeSeriesSplit` expanding-window CV on `TRAIN+VAL` (`cv_rmse_mean`),
+    preventing tree models from overfitting short trends.
+
+SELECTED MODEL & VERIFIED METRICS:
+  - Selected: `Ridge compact seasonal (alpha=5.0)` (`StandardScaler + Ridge(alpha=5.0)`)
+  - 3-Fold TimeSeriesSplit CV RMSE: 12.4091 gCO2/kWh
+  - TRAIN:      MAE = 10.4713 | MSE = 176.4169 | RMSE = 13.2822 | R^2 = 0.8705 | MAPE = 1.72%
+  - VALIDATION: MAE = 10.0268 | MSE = 144.3773 | RMSE = 12.0157 | R^2 = 0.9019 | MAPE = 1.64%
+  - TEST:       MAE = 14.3237 | MSE = 264.6316 | RMSE = 16.2675 | R^2 = 0.8382 | MAPE = 2.49%
+  - Forecast Uncertainty: 80% validation-residual quantiles [q10 = -12.45, q90 = +15.42],
+    empirical 50.0% coverage on 12 held-out TEST months.
+
+
+================================================================================
+6. LAYER 3 — FASTAPI BACKEND IMPLEMENTATION & CODE
+================================================================================
+
+6.1 Settings (`backend/config.py`)
+----------------------------------
+```python
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="CARBONIQ_", env_file=".env", env_file_encoding="utf-8", extra="ignore"
+    )
+    env: str = "development"
+    cors_origins: List[str] = [
+        "http://localhost:5173", "http://127.0.0.1:5173",
+        "http://localhost:4173", "http://127.0.0.1:4173",
+    ]
+    log_level: str = "INFO"
+    github_token: str = ""
+    github_repo: str = "pragatilikestocode/CarbonIQ-intelligent-energy-and-carbon-analytics."
+    max_page_size: int = 100
+```
+
+6.2 Data Access Layer (`backend/data.py`)
+-----------------------------------------
+- Loads `carboniq_full_integrated_workload.csv` (74,849 rows) and selected columns of
+  `carboniq_full_integrated_detail.csv` (96,893 rows) once at startup into `df_workloads` & `df_details`.
+- Sanitizes `NaN` and `+/-inf` into `None` via `to_records()`.
+- Computes real rack-level aggregates via `rack_telemetry_from_detail()` by grouping `Node` prefix.
+
+6.3 Application Factory (`backend/app.py`)
+------------------------------------------
+```python
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    load_cached_datasets()
+    set_refresh_time()
+    yield
+
+def create_app() -> FastAPI:
+    application = FastAPI(title="CarbonIQ Backend API", version="4.0.0", lifespan=lifespan)
+    # CORS restricted to configured dev/prod origins; GET-only middleware
+    application.include_router(overview.router)
+    application.include_router(energy.router)
+    application.include_router(anomalies.router)
+    application.include_router(carbon.router)
+    application.include_router(twin.router)
+    application.include_router(reports.router)
+    application.include_router(sas.router)
+    application.include_router(system.router)
+
+    @application.get("/api/summary", tags=["overview"])
+    def executive_summary():
+        return overview.build_executive_summary()
+    ...
+```
+
+6.4 Complete API Endpoints Reference (22 Active Endpoints)
+----------------------------------------------------------
+  HEALTH & SUMMARY:
+    GET /api/health                     -- Readiness & loaded dataset counts
+    GET /api/summary                    -- Unified multi-module executive summary report
+    GET /api/overview                   -- Executive dashboard KPIs, RF perf & 10% scenario
+    GET /api/overview/model-performance -- Complete ML analytics across TRAIN/VAL/TEST + Feature Importance + Anomaly stats
+
+  GPU ENERGY (`backend/routes/energy.py`):
+    GET /api/energy/workloads           -- Filterable (partition, job_type, is_anomaly), sortable, paginated
+    GET /api/energy/workloads/{job_id}  -- Per-GPU device rows for a single workload
+    GET /api/energy/model-performance   -- Original SAS HPFOREST split table (VAL/TEST)
+    GET /api/energy/model-evaluation    -- Improved TEST predictions scatter, 30-bin residual hist, energy bands, MSE/RMSE/MAE/R^2
+    GET /api/energy/distribution        -- 10 log10-spaced bins of predicted energy (J)
+    GET /api/energy/by-partition        -- Energy rollup by Slurm partition (`normal`, `gaia`, `test`)
+    GET /api/energy/by-jobtype          -- Energy rollup by job type
+
+  ANOMALY DETECTION (`backend/routes/anomalies.py`):
+    GET /api/anomalies/summary          -- 5-rule statistics (21,929 anomalous workloads / 28,887 device instances) + ground-truth note
+    GET /api/anomalies/workloads        -- Filterable by `anomaly_type` & `anomaly_severity`
+
+  CARBON INTELLIGENCE (`backend/routes/carbon.py`):
+    GET /api/carbon/national-trend      -- Monthly India CO2 intensity + 3-mo/12-mo rolling averages
+    GET /api/carbon/state-comparison    -- Top 20 Indian states vs national intensity
+    GET /api/carbon/emissions-summary   -- Recorded DCGM Scope 2 totals (615.17 gCO2/kWh)
+    GET /api/carbon/optimization        -- Baseline vs illustrative 10% efficiency summary
+    GET /api/carbon/model-comparison    -- SAS training metrics vs controlled CV/TEST registry
+    GET /api/carbon/forecast            -- Chronological history & 12-mo held-out forecast with 80% intervals
+
+  DIGITAL TWIN, REPORTS, SAS & SYSTEM:
+    GET /api/twin/racks                 -- Top 8 racks live power/SM util/energy/anomaly telemetry
+    GET /api/reports                    -- Lists PDFs in visualizations/ with derived titles/descriptions
+    GET /api/reports/file/{filename}    -- Streams PDF bytes (path traversal `..`, `/`, `\` blocked with HTTP 400)
+    GET /api/sas/tables                 -- Row/column audit of loaded CSV exports
+    GET /api/system/health              -- Checks for Backend API, Data Availability, Model Artifacts, UTC refresh timestamp
+    GET /api/system/datasets            -- Dataset catalog with live CSV row counts
+    GET /api/system/ci-cd               -- Live GitHub Actions lookup (`/actions/workflows`, `/actions/runs`, `/jobs` fallback)
+
+6.5 Live GitHub Actions CI/CD Endpoint Snippet (`backend/routes/system.py`)
+--------------------------------------------------------------------------
+```python
+@router.get("/ci-cd")
+def ci_cd_status():
+    settings = get_settings()
+    repo = (settings.github_repo or "").strip()
+    local_wf_dir = BASE_DIR / ".github" / "workflows"
+    local_workflows = sorted(p.name for p in local_wf_dir.glob("*.y*ml")) if local_wf_dir.exists() else []
+    if not repo:
+        return {"configured": False, "status": "Not configured", "overall_status": "Not configured", ...}
+    # Fetches /repos/{repo}/actions/workflows and /repos/{repo}/actions/runs?per_page=20
+    # Optional Bearer header uses server-only CARBONIQ_GITHUB_TOKEN (never returned in JSON)
+    # Handles HTTP 403/429 ("Rate limited"), httpx.HTTPError ("Unreachable"), empty runs ("No runs")
+    # Extracts backend_workflow, frontend_workflow, latest_run, last_success, overall_status
+```
+
+
+================================================================================
+7. LAYER 4 — FRONTEND ARCHITECTURE & COMPONENT DETAILS
+================================================================================
+
+7.1 Routing & Shell (`src/App.tsx` + `src/components/common/Navbar.tsx`)
+------------------------------------------------------------------------
+Hash-routed 9-tab application (`#/overview`, `#/energy`, `#/anomalies`, `#/carbon`,
+`#/optimization`, `#/twin`, `#/sas`, `#/report`, `#/system`) with live `/api/health`
+15-second heartbeat indicator in `Navbar.tsx` and Vite dev proxy forwarding `/api/*`
+to `http://127.0.0.1:8000` (`vite.config.ts`).
+
+7.2 Modules & Visualizations
+----------------------------
+  1. `OverviewDashboard.tsx` (`01 Overview`):
+     - KPI cards: GPU Infrastructure, Carbon Intelligence (with 48-mo trend chart),
+       Anomaly Intelligence, Optimization Hypothetical BarChart, System Health + CI/CD pill.
+     - Embeds `ModelPerformanceAnalytics.tsx` (below).
+  2. `ModelPerformanceAnalytics.tsx` (Embedded in Overview):
+     - Interactive Controls: Domain (`GPU Energy` | `Carbon Intensity`), Data Split
+       (`Training` | `Validation` | `Testing`), Comparison Metric (`RMSE` | `MAE` | `R²`),
+       Feature Importance Mode (`MDI` / `|Coef|` Share | `Val Permutation`).
+     - Graph 1: Actual vs Predicted ScatterChart (strictly positive log-log filter for Energy
+       with omitted zero-J disclosure; dynamic $y = x$ diagonal reference line).
+     - Graph 2: Residual Distribution Histogram (Actual - Predicted) with 0-error vertical anchor.
+     - Graph 3: Horizontal BarChart Model Comparison highlighting selected model vs baseline.
+     - Graph 4: Actual vs Predicted Ordered Trend LineChart (id_job order for Energy with
+       epoch-timestamp note; chronological YYYY-MM + 80% bands for Carbon).
+     - Graph 5: Performance Across Data Splits BarChart (`TRAIN` vs `VALIDATION` vs `TEST`).
+     - Graph 6: Top-12 Feature Importance BarChart (MDI/% vs Validation Permutation RMSE drop).
+     - Full Candidate & Baseline Metrics Table (`R²`, `MAE`, `MSE`, `RMSE` per split).
+     - Rule-Based Anomaly Statistics BarCharts + Ground-Truth Disclaimer (`Unavailable` accuracy).
+     - Model Transparency & Metric Definitions cards.
+  3. `EnergyIntelligenceModule.tsx` (`02 GPU Energy`):
+     - Partition BarChart, Job Type BarChart, Predicted Energy Log10 Bin Histogram,
+       6 evaluation KPIs, filtered log-log ScatterChart, Residual Histogram, Error-by-Band BarChart,
+       Controlled Experiments Table, and Filterable Top-50 Workloads Table.
+  4. `AnomalyDetectionModule.tsx` (`03 Anomaly Detection`):
+     - Anomalies by Type PieChart, Severity BarChart, 5-Rule Statistics Cards, and filtered table.
+  5. `CarbonIntelligenceModule.tsx` (`04 Carbon Intelligence`):
+     - Scope 2 recorded-energy notice, 4 KPI cards, National Monthly Trend + 12-mo Rolling Avg,
+       Top-20 Indian States vs National Average BarChart, SAS vs Experiment Models tables,
+       Historical vs Held-Out Forecast LineChart with 80% uncertainty bounds.
+  6. `OptimizationModule.tsx` (`05 Optimization`):
+     - Baseline vs Illustrative 10% Scenario Emissions & Energy BarCharts + recorded emissions context.
+  7. `CommandCenter.tsx` + `DataCenterScene.tsx` + `RackViewer.tsx` (`06 3D Digital Twin`):
+     - React Three Fiber WebGL scene rendering 8 racks in hot/cold aisle formation, animated blade LEDs
+       (colored by SM utilization), upward airflow particle system, orbit camera + Reset/Auto-Rotate,
+       Power Density heatmap toggle (honest proxy since DCGM has no GPU temperature field),
+       and click-to-open `RackViewer` side drawer backed by `/api/twin/racks`.
+  8. `SasViyaStudio.tsx` (`07 SAS Visual Analytics`):
+     - Fetches PDF reports from `/api/reports`, provides sidebar selector, prev/next stepping,
+       fullscreen toggle, same-origin iframe PDF viewer (`/api/reports/file/...`), and download links.
+  9. `ExecutiveSummaryReport.tsx` (`08 Executive Summary`):
+     - Print-friendly (`window.print()`) multi-section report powered by `GET /api/summary` featuring
+       System Performance RadarChart, Partition BarChart, Anomaly PieChart, Carbon Model Comparison,
+       Optimization BarChart, and Methodology/Limitations panels.
+  10. `SystemHealthModule.tsx` (`09 System Health`):
+      - Backend/Data/Model health cards, live **CI/CD — GitHub Actions** status dashboard (separate
+        cards for `Backend CI` and `Frontend CI`, latest run, recent runs list, external GitHub links),
+        and Dataset Catalog row count table.
+
+
+================================================================================
+8. LAYER 5 — GITHUB ACTIONS CI/CD WORKFLOWS
+================================================================================
+
+8.1 Backend CI (`.github/workflows/backend-ci.yml`)
+---------------------------------------------------
+Triggers on `push` / `pull_request` to `master` and `workflow_dispatch`:
+  1. Checkout + Python 3.12 with pip cache (`requirements.txt`).
+  2. `pip install -r requirements.txt`.
+  3. Syntax & import verification (`python -m compileall backend experiments`, `from backend.app import app`).
+  4. `pytest backend/tests -v` (16 automated tests).
+  5. Starts `uvicorn backend.app:app --port 8000` in CI and verifies `/api/health`, `/api/overview`,
+     `/api/overview/model-performance`, `/api/system/health`, and `/api/system/ci-cd`.
+
+8.2 Frontend CI (`.github/workflows/frontend-ci.yml`)
+-----------------------------------------------------
+Triggers on `push` / `pull_request` to `master` and `workflow_dispatch` (working-dir `dashboard/frontend`):
+  1. Checkout + Node.js 20 with npm cache (`dashboard/frontend/package-lock.json`).
+  2. `npm ci`.
+  3. `npx tsc --noEmit` (strict TypeScript typecheck).
+  4. `npm run build` (Vite production bundle verification).
+
+8.3 Deploy Workflow (`.github/workflows/deploy.yml`)
+----------------------------------------------------
+Builds `frontend-dist` and `backend-app` GitHub Actions artifacts cleanly on `master` pushes;
+the hosting deploy step carries `if: false` so it never falsely claims deployment until provider
+secrets are configured.
+
+
+================================================================================
+9. SETUP, EXECUTION & TEST COMMANDS
+================================================================================
+
+Step 1 — Python Environment (repo root):
+  cd c:\Users\naray\OneDrive\Pictures\Documents\Desktop\CarbonIQ\CarbonIQ-Repository
+  pip install -r requirements.txt
+
+Step 2 — (Optional) Re-run Controlled ML Experiments:
+  python experiments/run_energy_experiments_v3.py
+  python experiments/run_carbon_experiments_v4.py
+
+Step 3 — Run Backend Unit Tests:
+  pytest backend/tests -v
+  (Expected: 16 passed)
+
+Step 4 — Start FastAPI Backend (Terminal 1):
+  python -m uvicorn backend.app:app --reload --port 8000
+  (Swagger docs: http://127.0.0.1:8000/api/docs)
+
+Step 5 — Install Frontend Dependencies, Typecheck, Build & Start Vite (Terminal 2):
+  cd dashboard/frontend
+  npm install
+  npx tsc --noEmit
+  npm run build
+  npm run dev -- --port 5173
+  (Open in browser: http://localhost:5173)
+
+
+================================================================================
+10. SCIENTIFIC INTEGRITY, DATA LIMITATIONS & METHODOLOGY NOTES
+================================================================================
+1. Predicted Energy Emissions Excluded: Scope 2 emissions are strictly computed from DCGM
+   recorded energy (`energyconsumed_joules / 3,600,000`), not ML-predicted energy.
+2. Zero-Energy Telemetry Rows: 5.15% of workload instances report `target_energy = 0 J`;
+   guarded MAPE excludes targets < 1,000 J, and log-log scatter plots exclude 0 J rows with
+   explicit UI disclosure.
+3. National Average Intensity Proxy: 615.17 gCO2/kWh is an India national benchmark, not
+   real-time marginal grid carbon intensity.
+4. No Anomaly Ground Truth: Anomaly detection uses 5 deterministic physical/residual rules;
+   supervised classification accuracy / precision / recall / F1 are honestly marked Unavailable.
+5. Illustrative 10% Optimization: Represents a scenario model applied to recorded energy,
+   not an empirically metered hardware intervention.
+6. Anonymized Epoch Timestamps: Slurm workload submit timestamps show 1970 epoch artifacts;
+   Energy ordered plots use `id_job` sample order rather than calendar time.
+================================================================================
+END OF CARBONIQ COMPLETE IMPLEMENTATION & CODE GUIDE
+================================================================================

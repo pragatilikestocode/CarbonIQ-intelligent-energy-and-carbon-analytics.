@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Navbar } from './components/common/Navbar';
+import { ModuleAccuracyBadge } from './components/common/ModuleAccuracyBadge';
 import { CommandCenter } from './components/modules/CommandCenter';
 import { OverviewDashboard } from './components/modules/OverviewDashboard';
 import { EnergyIntelligenceModule } from './components/modules/EnergyIntelligenceModule';
@@ -38,6 +39,7 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen bg-carbon-bg text-slate-100 flex flex-col justify-between bg-cyber-grid bg-[size:40px_40px] selection:bg-cyan-500/20 selection:text-white">
       <Navbar activeTab={activeTab} onTabChange={handleTabChange} />
+      <ModuleAccuracyBadge activeTab={activeTab} />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         {activeTab === 'overview'      && <OverviewDashboard />}

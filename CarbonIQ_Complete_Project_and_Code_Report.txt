@@ -1,0 +1,217 @@
+CARBONIQ - COMPLETE PROJECT AND CODE REPORT
+Repository: CarbonIQ-intelligent-energy-and-carbon-analytics
+Report scope: Source, checked-in data, generated artifacts, and project documentation inspected 2026-12-04.
+
+1. EXECUTIVE OVERVIEW
+
+CarbonIQ is an academic analytics and dashboard project for understanding GPU workload energy use and associated electricity-related carbon emissions. It combines GPU telemetry and HPC scheduler records in prepared CSV datasets, exports machine-learning and analytics results from SAS programs and Python experiments, serves those artifacts through a FastAPI REST API, and presents charts, workload tables, reports, and a 3D data-center illustration in a React/TypeScript web application.
+
+It is an offline/historical analytics prototype, not a live operational monitoring or automated scheduling system. At runtime the backend reads local CSVs; it does not call SAS Viya to score jobs. The dashboard is useful for review and exploration, but optimization savings, the 3D geometry, and some illustrative visuals must not be interpreted as measured operational outcomes.
+
+Headline values in the checked-in documentation and executive summary include 74,849 unique workloads, 96,893 device-level records, 2,657.35 kWh of recorded energy, about 1,634.73 kg of estimated Scope 2 emissions using 615.1726506 gCO2/kWh, and 21,929 anomalous workloads. These are dataset snapshot totals, not live readings.
+
+2. GOALS AND SCOPE
+
+The project aims to:
+- Combine workload/scheduler metadata with per-GPU telemetry and energy measures.
+- Estimate workload energy from request-time/job attributes, and expose model evaluation.
+- Convert recorded kWh to estimated electricity emissions using a national carbon-intensity factor.
+- Flag questionable workloads using explicit data/physical/statistical rules.
+- Explore carbon-intensity history and compare forecast models.
+- Present results in a multi-page dashboard and printable executive report.
+- Demonstrate a 3D data-center view and publish SAS analysis/report artifacts.
+
+Implemented surfaces include energy metrics and workload drill-down, model performance, anomaly summaries and filtering, carbon trends/state comparison, emissions summaries, a hypothetical 10% efficiency scenario, system/data checks, and PDF browsing. Carbon forecasts are available from an API/artifacts when present; their availability/presentation has varied between versions and existing docs. There is no live telemetry, authenticated user workflow, or production workload control.
+
+3. ARCHITECTURE AND DATA FLOW
+
+Three main layers:
+1) Analytics/data preparation: SAS programs import, clean, engineer, split, score, validate, and export CSV artifacts. Separate SAS programs address GPU energy, carbon trends/emissions/models, and final integration. Python experiment scripts train/evaluate additional sklearn models and produce registries, metrics, predictions, and serialized model files.
+2) API: Python/FastAPI in backend/app.py loads the large integrated workload/detail CSVs at application startup, reads smaller CSV outputs for endpoints, sanitizes NaN/infinity values, and returns JSON. It does not execute SAS or load the serialized joblib models for inference.
+3) UI: React 18 + TypeScript + Vite. dashboard/frontend/src/App.tsx selects one of nine modules from the URL hash. Module components call a typed fetch layer and render tables, KPI cards, Recharts plots, report PDFs, or Three.js scenes. Vite proxies local API traffic to FastAPI during development.
+
+Data flow in practical terms:
+Raw DCGM-style GPU telemetry + Slurm/HPC job records (referenced by the SAS pipeline; source/raw files are not included in data/raw) -> preprocessing and feature CSVs -> energy/carbon analysis and integration -> CSVs in outputs/ and data/processed/ -> backend data cache and endpoints -> frontend charts and report views.
+
+Common conversions: energy_kwh = energy_joules / 3,600,000; estimated kg CO2 = energy_kwh * intensity_g_per_kwh / 1,000. The national factor is read from outputs/carbon_intensity_reference.csv; the API data helper also contains a fallback value if the file cannot be read.
+
+4. FOLDER STRUCTURE AND CONTENTS
+
+- backend/: FastAPI app factory, settings, CSV data access, route packages, API tests.
+- dashboard/frontend/: React/Vite application, source components, package/configuration files, and checked-in dist build assets.
+- data/raw/: placeholder only (.gitkeep); no original raw input export is present.
+- data/processed/: integrated master data and national/state carbon feature tables.
+- member_1_data_preprocessing/: placeholder (.gitkeep); current repository's six numbered preprocessing SAS files are at the root, not in this directory.
+- member_2_module_1_gpu_energy/: energy-model CSV inputs and SAS training/validation/scoring programs.
+- member_3_module_2_carbon_intelligence/: carbon analysis, emission, model, optimization, and validation SAS programs.
+- integration/: master SAS integration pipeline.
+- experiments/: Python model-experiment scripts.
+- outputs/: integration summaries, prediction/metrics CSVs, experiment registries, forecasts, and serialized models.
+- visualizations/: one PDF report plus a README; reports/ and docs/ also contain documentation/report materials.
+- .github/workflows/: backend/frontend CI and deployment workflows.
+
+5. CODE-FILE INVENTORY (RELATIVE PATHS)
+
+Backend Python:
+backend/__init__.py; backend/app.py; backend/config.py; backend/data.py; backend/main.py (legacy-compatible re-export/entry point).
+backend/routes/__init__.py; backend/routes/overview.py; backend/routes/energy.py; backend/routes/anomalies.py; backend/routes/carbon.py; backend/routes/twin.py; backend/routes/reports.py; backend/routes/sas.py; backend/routes/system.py.
+backend/tests/__init__.py; backend/tests/test_api.py.
+
+Frontend application source:
+dashboard/frontend/src/main.tsx; dashboard/frontend/src/App.tsx; dashboard/frontend/src/index.css; dashboard/frontend/src/vite-env.d.ts; dashboard/frontend/src/types/index.ts; dashboard/frontend/src/services/apiService.ts; dashboard/frontend/src/mock/mockClusterData.ts.
+Common components: dashboard/frontend/src/components/common/Navbar.tsx; dashboard/frontend/src/components/common/StatCard.tsx.
+3D components: dashboard/frontend/src/components/3d/DataCenterScene.tsx; dashboard/frontend/src/components/3d/RackViewer.tsx.
+Modules: dashboard/frontend/src/components/modules/OverviewDashboard.tsx; EnergyIntelligenceModule.tsx; AnomalyDetectionModule.tsx; CarbonIntelligenceModule.tsx; OptimizationModule.tsx; CommandCenter.tsx; SasViyaStudio.tsx; ExecutiveSummaryReport.tsx; SystemHealthModule.tsx; ModelPerformanceAnalytics.tsx. (All module paths are under dashboard/frontend/src/components/modules/.)
+Frontend project/build files: dashboard/frontend/index.html; package.json; package-lock.json; vite.config.ts; tsconfig.json; tsconfig.node.json; tailwind.config.js; postcss.config.js; README.md. Built files exist under dashboard/frontend/dist/.
+
+Python experiment programs:
+experiments/run_energy_experiments.py; experiments/run_energy_experiments_v2.py; experiments/run_energy_experiments_v3.py; experiments/run_carbon_experiments.py; experiments/run_carbon_experiments_v2.py; experiments/run_carbon_experiments_v3.py; experiments/run_carbon_experiments_v4.py.
+
+Root SAS programs (Member 1 preparation/validation materials and related scripts):
+Program 1.sas; Program 2.sas; Program 3.sas; Program 4.sas; Program 5.sas; Program 6.sas; SAS Program.sas; Testing.sas.
+The numbered programs cover import/record checks, GPU allocation validation, split assignment, feature preparation/target checks, filtering/log feature creation, and imputation in this sequence. Some root scripts appear to overlap or serve as separate verification copies.
+
+Member 2 SAS programs:
+member_2_module_1_gpu_energy/01_data_preparation/member2_data_import.sas;
+member_2_module_1_gpu_energy/02_model_training/gpu_energy_target_inspection.sas;
+member_2_module_1_gpu_energy/02_model_training/rf_model_training.sas;
+member_2_module_1_gpu_energy/03_model_validation/rf_model_validation.sas;
+member_2_module_1_gpu_energy/04_model_scoring/rf_model_scoring.sas.
+
+Member 3 SAS programs:
+member_3_module_2_carbon_intelligence/carbon_intelligence_analysis.sas;
+member_3_module_2_carbon_intelligence/01_data_preparation/import_datasets.sas;
+member_3_module_2_carbon_intelligence/02_carbon_analysis/arima_model.sas;
+arima_model_comparison.sas; arima_stationarity_analysis.sas; carbon_trend_analysis.sas; check_ml_capabilities.sas; differencing_analysis.sas (these five are under 02_carbon_analysis/);
+member_3_module_2_carbon_intelligence/03_emissions_calculation/gpu_emissions_calculation.sas;
+member_3_module_2_carbon_intelligence/04_machine_learning/gradient_boosting_model.sas; model_validation.sas; random_forest_model.sas; test_ml_procedures.sas;
+member_3_module_2_carbon_intelligence/05_optimization/carbon_optimization.sas;
+member_3_module_2_carbon_intelligence/07_model_validation/model_validation_summary.sas.
+Master integration: integration/carboniq_full_integration.sas.
+
+Other relevant repository documentation/config (not application source): requirements.txt; .env.example; docs/API_DOCUMENTATION.md; docs/AUDIT_REPORT.md; docs/CI_CD_DOCUMENTATION.md; docs/DATASET_DOCUMENTATION.md; docs/DEPLOYMENT_GUIDE.md; docs/LIMITATIONS_AND_FUTURE_WORK.md; docs/MACHINE_LEARNING_DOCUMENTATION.md; docs/MODEL_PERFORMANCE_REPORT.md; docs/PROJECT_OVERVIEW.md; docs/SYSTEM_ARCHITECTURE.md; docs/TESTING_REPORT.md; Technical_Implementation_Report.md; CarbonIQ_Full_Implementation_Guide.txt.
+
+6. BACKEND MODULES AND API ROUTES
+
+backend/app.py is the current application factory/entry point (uvicorn backend.app:app). It configures CORS, lifespan dataset loading, routers, Swagger/Redoc, exception logging, and health/summary aliases. backend/main.py remains for legacy `uvicorn backend.main:app` use. backend/config.py loads CARBONIQ_ environment settings. backend/data.py resolves paths, loads integrated large CSVs into module-level memory, reads smaller CSVs, converts invalid numeric values for JSON, and derives rack aggregates.
+
+Routes (all GET):
+- Overview: /api/overview; /api/overview/model-performance; top-level /api/summary.
+- Energy: /api/energy/workloads; /api/energy/workloads/{job_id}; /api/energy/model-performance; /api/energy/model-evaluation; /api/energy/distribution; /api/energy/by-partition; /api/energy/by-jobtype.
+- Anomalies: /api/anomalies/summary; /api/anomalies/workloads.
+- Carbon: /api/carbon/national-trend; /api/carbon/state-comparison; /api/carbon/emissions-summary; /api/carbon/optimization; /api/carbon/model-comparison; /api/carbon/forecast.
+- 3D/rack telemetry: /api/twin/racks.
+- SAS/data catalog: /api/sas/tables.
+- PDF reports: /api/reports; /api/reports/file/{filename}.
+- System: /api/system/health; /api/system/ci-cd; /api/system/datasets.
+- Health alias: /api/health. API docs are served at /api/docs and /api/redoc.
+
+List endpoints paginate/filter where applicable; missing datasets return explicit not-found responses. System CI/CD status can use GitHub configuration/token, but this is status reporting rather than SAS connectivity. PDF route serves files from the visualization area. The API description explicitly states that analytics data comes from SAS-exported CSVs and not live SAS inference.
+
+7. FRONTEND MODULES AND COMPONENTS
+
+- App.tsx provides hash-based navigation across overview, energy, anomalies, carbon, optimization, twin, sas, report, and system tabs.
+- OverviewDashboard and ExecutiveSummaryReport provide KPI/summary views; ExecutiveSummaryReport uses the browser print flow.
+- EnergyIntelligenceModule presents energy distributions, grouped analyses and filtered workload data; ModelPerformanceAnalytics visualizes evaluation details.
+- AnomalyDetectionModule shows rule/severity counts and filtered anomalous workloads.
+- CarbonIntelligenceModule charts historical national intensity and state comparisons.
+- OptimizationModule presents the baseline and hypothetical saving scenario.
+- CommandCenter composes the data-center view; DataCenterScene and RackViewer implement interactive 3D rack presentation.
+- SasViyaStudio is a PDF report browser/viewer (static exported reports rather than a live authenticated SAS VA session).
+- SystemHealthModule shows backend/data/model and CI/CD status.
+- Navbar and StatCard are shared presentation components. apiService.ts centralizes typed HTTP access; types/index.ts contains shared TS types; mockClusterData.ts contains demonstration data.
+
+The 3D scene is illustrative: rack positions, temperatures/thermal coloring, blades, airflow and animation are not a measured physical twin. A backend rack endpoint does provide aggregated recorded power/utilization/energy/anomaly values; telemetry has no temperature field. The checked-in frontend README describes more ambitious real-time readings and features than the backend/data actually provide, so use implementation and API documentation as the source of truth.
+
+8. DATA SOURCES, PREPROCESSING, AND SAS
+
+Sources represented in the project documentation and schemas:
+- DCGM-style GPU telemetry: per-device power, SM/memory utilization, energy counters and GPU identifiers.
+- Slurm/HPC scheduler metadata: job IDs/types, partition, requested resources, time limit and allocation data.
+- India grid CO2-intensity history and state-level comparison data. The project docs attribute the national intensity series to an IEA/India dataset; the checked-in raw source downloads are not present, so precise source licensing/provenance should be verified before external reuse.
+
+Feature/preprocessing steps visible in SAS include request-GPU extraction from GRES strings; validation against GPU counts; per-job train/validation/test assignment (70/15/15 in Program 3); target_energy from energyconsumed_joules; missing-memory and unspecified-time-limit flags; sentinel timelimit handling; training-only median imputation; log_energy=log(1+target_energy) creation for analysis; and removal of missing/negative target rows. The Member 2 data files include FINAL_ML_DATA.csv and ML_MODEL_READY.csv. The SAS import/training programs refer to a hosted SAS Viya filesystem and libraries, so reproducing the SAS pipeline requires access to an appropriately configured SAS environment and input data.
+
+Key checked-in data:
+data/processed/master_dataset_integrated.csv; data/processed/national_carbon_features.csv; data/processed/state_carbon_features.csv.
+outputs/carboniq_full_integrated_workload.csv; outputs/carboniq_full_integrated_detail.csv; outputs/carboniq_dashboard_summary.csv; outputs/carboniq_executive_summary.csv; outputs/carbon_intensity_reference.csv; outputs/carbon_predictions.csv.
+outputs/module_1_gpu_energy/integrated_gpu_energy.csv; rf_model_performance.csv; rf_test_predictions.csv.
+outputs/module_2_carbon_intelligence/gpu_emissions_summary.csv; carbon_optimization_summary.csv; model_training_comparison.csv; model_validation_summary.csv.
+outputs/model_experiments/energy_model_registry.csv; carbon_model_registry.csv; energy_feature_importance.csv; carbon_feature_importance.csv; energy_split_predictions.csv; improved_test_predictions.csv; carbon_forecast.csv; energy_experiment_report.json; carbon_experiment_report.json; models/gpu_energy_selected_model.joblib; models/carbon_intensity_selected_model.joblib.
+visualizations/GPU Energy Prediction Dashboard on 15 Nov 2026.pdf.
+
+9. ML/AI MODELS AND METRICS DOCUMENTED IN CODE/ARTIFACTS
+
+GPU energy prediction:
+- Target: recorded workload DCGM energy, `target_energy`, in joules. SAS baseline uses PROC HPFOREST regression with 200 trees, max depth 20, leaf size 1, seed 12345. Inputs are request-time resources/metadata: cpus_req, requested_gpu_count, imputed memory request, priority, imputed cleaned time limit, memory/time-limit flags, job_type and partition. Splits in the stored ML dataset: train 67,516; validation 14,744; test 14,633 (96,893 total).
+- SAS-exported baseline metrics: validation MAE 84,720.99 J, RMSE 135,665.29 J, R2 0.3683; test MAE 84,599.87 J, RMSE 135,612.20 J, R2 0.3533.
+- Later Python controlled experiments compare Random Forest variants, ExtraTrees, HistGradientBoosting and XGBoost; engineered/rich feature tiers and parameter variants are in outputs/model_experiments/energy_model_registry.csv. The registry marks RF rich v3 as selected: RandomForest with 400 estimators, depth 22, max_features 0.6, min_samples_leaf 2, 25 features in the rich tier. Test: 14,633 rows; MAE 66,970.95 J; RMSE 125,105.64 J; R2 0.449666. Validation RMSE 121,896.04 J and R2 0.490017. The selected model is recorded as a serialized joblib artifact; the API serves the prediction/metrics CSVs and does not load it for live scoring.
+- Other model families/variants in the registry include SAS-config RF, engineered RF, ExtraTrees, HistGradientBoosting and XGBoost. Earlier scripts/docs also describe raw vs log1p RF/HistGB comparisons. The later report says MAPE is unreliable for zero/small-energy rows: 752 test targets are zero and 2,978 are below 1,000 J; guarded MAPE for >=1,000 J is still high (652.81%). Feature importance files provide additional ranking detail.
+
+Carbon intensity forecasting:
+- Target: monthly national grid CO2 intensity in gCO2/kWh. SAS scripts include PROC ARIMA with differencing and ARIMA(1,1,1), 12-month forecast; PROC FOREST (200 trees, depth 5); and PROC GRADBOOST (200 trees, depth 3). SAS tree inputs include lag_1/3/6/12, month, quarter, month_sin and month_cos.
+- Python registry experiments include seasonal-naive lag-12, Ridge, ElasticNet, Random Forest, Gradient Boosting and ExtraTrees variants. Chronological split: 47 train, 12 validation, 12 test observations (71 usable months). Later v4 selected model is StandardScaler + Ridge(alpha=5.0), with lag_1, lag_12, month_sin/cos and second-harmonic month_sin2/month_cos2 inputs. Stored test results: MAE 14.3237, RMSE 16.2675 gCO2/kWh, R2 0.8382; validation RMSE 12.0157, R2 0.9019. Its report gives empirical residual bounds q10=-12.45 and q90=+15.42; reported interval coverage is 50%.
+- Important version/evaluation note: v4 selects by validation performance; the artifact records v3 Ridge(alpha=0.01) test RMSE 15.4794 and R2 0.8535, numerically better on that particular test set than v4. Do not claim v4 wins the held-out test. The older `docs/MACHINE_LEARNING_DOCUMENTATION.md` and `docs/MODEL_PERFORMANCE_REPORT.md` describe earlier experiment rounds and different Ridge metrics. `outputs/model_experiments/carbon_model_registry.csv` and `carbon_experiment_report.json` are the latest inspected artifacts.
+- These are forecasting experiments on a short monthly series, not live grid forecasts guaranteed for operations. Outputs include `carbon_forecast.csv` and serialized model; the backend forecast endpoint reads the CSV artifact.
+
+Other analytic methods (not trained predictors):
+- Five-rule anomaly engine: (1) positive average power with zero energy; (2) mismatch between power*time and recorded energy; (3) prediction residual beyond three robust residual scales; (4) long-running near-idle GPU allocation; (5) zero power with positive energy. Rule descriptions/severity are in backend/routes/anomalies.py and supporting SAS/integration code. The rules can overlap. No labelled ground truth is included; accuracy, precision, recall and F1 are therefore unknown. Approximately 29.3% workload-level and 29.8% device-level flags are documented; this high rate warrants calibration.
+- Scope 2 estimation uses the fixed national reference factor for all records rather than time-matched marginal intensity.
+- Optimization is scenario arithmetic: SAS code scales recorded energy by 0.90 and recomputes emissions. It is explicitly illustrative, not an observed intervention or optimized schedule. Some older project material describes time shifting/minimum-intensity scenarios, but the currently inspected API's optimization output is the simple uniform 10% case; no scheduler integration is implemented.
+- The 3D scene is a visualization/rule-driven color presentation, not an ML thermal model. UI descriptions of Isolation Forest/real-time anomaly detection in the frontend README are not corroborated by the actual backend anomaly implementation, which is rule-based.
+
+10. SETUP AND RUN INSTRUCTIONS
+
+Prerequisites: Python compatible with requirements (documented Python 3.10+; some docs mention 3.12+), Node.js 18+, npm, and optional SAS Viya access to rerun SAS processing.
+
+From repository root, create/activate a virtual environment as appropriate, then:
+  pip install -r requirements.txt
+  uvicorn backend.app:app --reload --port 8000
+
+The compatibility command `uvicorn backend.main:app --port 8000` also re-exports the app. Backend health: http://localhost:8000/api/health. Interactive API docs: http://localhost:8000/api/docs.
+
+In another terminal:
+  cd dashboard/frontend
+  npm ci
+  npm run dev
+Open http://localhost:5173. For a production frontend bundle, run `npm run build`; `npm run preview` serves the built dist output. Frontend development expects the Vite API proxy configured in dashboard/frontend/vite.config.ts. `.env.example` documents optional CARBONIQ settings; do not copy real secrets into source control. The checked-in `.env` was not inspected for this report.
+
+To regenerate analytics from source requires SAS Viya, original input datasets and environment-specific path/library updates. Existing CSV exports allow the backend/dashboard to run without rerunning SAS. Python experiments can be rerun with the corresponding scripts in experiments/, subject to Python dependencies and expected input CSVs.
+
+11. TESTING AND CI
+
+Backend tests are in backend/tests/test_api.py; documented command: `pytest backend/tests -v`. The checked-in docs/TESTING_REPORT.md reports 13/13 API tests passing on 2026-12-03, covering health, overview, system/dataset catalog, workload filters/pagination/detail, model evaluation, anomaly APIs, carbon APIs, rack aggregates, SAS catalog honesty and PDF report listing. That is repository-documented status; this report-generation task did not rerun the test suite.
+
+Frontend validation command is `npm run build`, which runs TypeScript compilation and Vite bundling. docs/TESTING_REPORT.md records a successful build with no TypeScript errors; it was not rerun for this report. Browser-only WebGL/PDF behavior is described as manually checked in that document. GitHub Actions workflow files are `.github/workflows/backend-ci.yml`, `.github/workflows/frontend-ci.yml`, and `.github/workflows/deploy.yml`; deployment depends on configured hosting/secrets.
+
+12. OUTPUTS AND LIMITATIONS
+
+Outputs include a static dashboard build, CSV summaries/predictions/metrics/forecast files, two serialized experiment models, and one SAS-exported PDF in visualizations/. The backend's primary large workload/detail data is loaded into memory on startup; this is a static file-backed design with synchronous pandas operations rather than a database/stream processor.
+
+Key limitations:
+- Historical snapshot; no live DCGM/Slurm ingestion, stream updates or scheduled refresh pipeline.
+- No login, roles, per-user access or authorization workflow.
+- GPU energy model has modest explained variance (selected test R2 about 0.45) and large errors due to a highly skewed energy range and limited request-time predictors; not fit for per-job billing.
+- Carbon estimates apply a single national monthly/average factor, not job-time or marginal grid intensity.
+- Carbon forecast uses only 71 usable monthly points; test results are sensitive to the small chronological holdout and current selected version did not beat the older version on that test metric.
+- Rule anomalies have no labelled validation and a high detection share; thresholds may flag valid workloads.
+- Optimization savings are hypothetical; no workload migration, code optimization or cluster actuation occurs.
+- No GPU temperature exists in the recorded dataset. 3D rack topology, thermal palette/airflow and some rack labels are illustrative, not physical telemetry.
+- Original raw input downloads and SAS Viya execution environment are unavailable in this checkout; end-to-end data regeneration cannot be assumed reproducible from the repository alone.
+- Documentation has version drift: the frontend README and some older implementation docs describe synthetic/live capabilities (e.g. actual temperatures, Isolation Forest, richer optimization) that are not established by current backend/data code. Current source, CSV schemas, model registry and latest experiment reports should take precedence.
+
+13. NOTABLE REVIEW OBSERVATIONS
+
+- Primary runtime is backend.app:app; backend.main is explicitly a legacy compatibility shim.
+- `member_1_data_preprocessing/` is empty aside from a placeholder, while the six numbered preprocessing scripts are at repository root; the folder layout and attribution in some docs are therefore misleading.
+- Experiment reports are newer (2026-12-03) than some ML documentation and report a later energy model selection and carbon Ridge configuration. Keep evaluation dates/version names visible when quoting metrics.
+- Workload and device anomaly totals differ because the data grains differ; 21,929 workloads versus 28,887 device instances is not one shared count.
+- Carbon prediction artifacts and model files exist, but serving the serialized joblib file for inference is not part of the current API path.
+- `member_2_module_1_gpu_energy/models/write_test.txt` is a non-model test artifact; no evidence here of a GPU-specific deep-learning model or direct GPU training. The GPU-related ML model predicts energy from workload metadata.
+- The `outputs/model_experiments/` registry/report artifacts and checked-in model files provide a more current record of model selection than older narrative docs.
+
+14. DOCUMENTS AND TRACEABILITY
+
+For detailed schemas and routes see docs/DATASET_DOCUMENTATION.md and docs/API_DOCUMENTATION.md. Model methods/metrics: docs/MACHINE_LEARNING_DOCUMENTATION.md, docs/MODEL_PERFORMANCE_REPORT.md, outputs/model_experiments/*_experiment_report.json and *_model_registry.csv. System/run details: docs/PROJECT_OVERVIEW.md, docs/SYSTEM_ARCHITECTURE.md, docs/DEPLOYMENT_GUIDE.md, docs/TESTING_REPORT.md, docs/LIMITATIONS_AND_FUTURE_WORK.md, Technical_Implementation_Report.md, and CarbonIQ_Full_Implementation_Guide.txt.
+
+END OF REPORT
